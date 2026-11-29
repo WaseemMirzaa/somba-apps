@@ -127,8 +127,24 @@ export function rateInput(raw: string, fr: boolean, allowEmpty = true): { value:
   return { value: Math.round(n * 100) / 100, problem: null };
 }
 
-/** What a rate box shows for a stored rate. */
-export const rateText = (n: number | null | undefined): string => (typeof n === "number" ? String(n) : "");
+/** What a rate box shows for a stored rate: always two decimals ("0.50", "1.00"); empty when there is none. */
+export const rateText = (n: number | null | undefined): string => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(2) : "");
+
+/** What a rate box shows for a rate held as a setting's text ("0.5" -> "0.50"); empty when unset or not a number. */
+export const rateSettingText = (raw: string | null | undefined): string => {
+  const s = (raw ?? "").trim();
+  return s === "" ? "" : rateText(Number(s));
+};
+
+/** Do two box texts hold the same rate? ("0.5" and "0.50" do; both empty do.) A text that is not a number only equals itself. */
+export function sameRate(a: string, b: string): boolean {
+  const x = a.trim().replace(",", ".");
+  const y = b.trim().replace(",", ".");
+  if (x === "" || y === "") return x === y;
+  const nx = Number(x);
+  const ny = Number(y);
+  return Number.isFinite(nx) && Number.isFinite(ny) ? Math.abs(nx - ny) < 1e-9 : x === y;
+}
 
 /** The leg kinds a pay line can carry, in both languages. */
 const LEG: Record<string, L> = {

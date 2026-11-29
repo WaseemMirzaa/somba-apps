@@ -8,7 +8,7 @@ import { OpsError } from "@/components/warehouse/ops-state";
 import { useLocale } from "@/context/locale-context";
 import { useToast } from "@/context/toast-context";
 import { useOpsPath } from "@/lib/ops-path";
-import { boxesText, bagState, distanceFromText, kmText, readySince, ruleNote, seenText, shiftText } from "@/lib/return-trip";
+import { boxesText, bagState, distanceFromText, kmText, readySince, ruleNote, seenText, shiftText, suggestionRow } from "@/lib/return-trip";
 import { deskActions, useHubScope } from "@/lib/warehouse";
 import { errorMessage } from "@/lib/warehouse-live";
 import { usePickupSuggestions } from "@/lib/warehouse-ops";
@@ -79,15 +79,18 @@ export function SuggestedPickups({ riderId, compact = false }: { riderId?: strin
                   <span className="text-xs text-slate-500">{fr ? "Vu" : "Seen"} {seenText(r.lastSeenSeconds, fr)}</span>
                 </div>
                 <ul className="mt-2 divide-y divide-[var(--border)]">
-                  {r.pickups.map((p) => (
+                  {r.pickups.map((p) => {
+                    const row = suggestionRow(p, fr);
+                    return (
                     <li key={p.taskId} className="flex flex-wrap items-center gap-3 py-2">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-900">
-                          <Link href={ops(`/tasks/${p.taskId}`)} className="hover:underline">{p.sellerName ?? p.orderReference}</Link>
-                          <span className="ml-2 text-xs font-normal text-slate-500">{p.orderReference}</span>
+                          <Link href={ops(`/tasks/${p.taskId}`)} className="hover:underline">{row.title}</Link>
+                          {row.reference && <span className="ml-2 text-xs font-normal text-slate-500">{row.reference}</span>}
                         </p>
+                        {row.subtitle && <p className="truncate text-xs text-slate-600" data-testid="pickup-address">{row.subtitle}</p>}
                         <p className="text-xs text-slate-500">
-                          {kmText(p.km, fr)} {distanceFromText(p.from, fr)} · {boxesText(p.boxes, fr)} · {readySince(p.readyAt, fr)}
+                          {kmText(p.km, fr)} {distanceFromText(p.from, fr)} · {boxesText(p.boxes, fr)} · {readySince(row.readyAt, fr)}
                         </p>
                       </div>
                       <button
@@ -99,7 +102,8 @@ export function SuggestedPickups({ riderId, compact = false }: { riderId?: strin
                         {busyTask === p.taskId ? "…" : fr ? "Assigner" : "Assign"}
                       </button>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </li>
             ))}

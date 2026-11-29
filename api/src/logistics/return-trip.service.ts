@@ -18,6 +18,7 @@ import {
   bagLabel,
   bagLoad,
   boxesOfLeg,
+  customerAddressText,
   distanceFor,
   lastStopOf,
   pickNearest,
@@ -65,7 +66,11 @@ export interface PickupSuggestion {
   boxes: number;
   sellerId: string | null;
   sellerName: string | null;
+  /** Readable text: the seller's pickup address, or for a return pickup the customer's address as the desk shows it (never JSON). */
   address: string | null;
+  /** Return pickups only: the customer's name and area (commune or city), as the desk shows them. */
+  customerName: string | null;
+  area: string | null;
   readyAt: Date | null;
   createdAt: Date;
 }
@@ -285,6 +290,10 @@ export class ReturnTripService {
     if (riderId) states = states.filter((s) => s.id === riderId);
     const waiting = await this.waitingWithPoints(hubId);
     const sellers = await this.sellerRows(waiting.map((w) => w.task));
+    const returnOrderIds = [...new Set(waiting.filter((w) => w.task.kind === 'return_pickup').map((w) => w.task.orderId))];
+    const returnOrders = new Map<string, Order>(
+      returnOrderIds.length ? (await this.orders.find({ where: { id: In(returnOrderIds) }, select: ['id', 'shippingAddress', 'customerName'] as never })).map((o) => [o.id, o]) : [],
+    );
     const out: RiderSuggestions[] = [];
     for (const s of states) {
       const picked = suggestFor(s, waiting.filter((w) => riderFits(w.task, s.hubId)).map((w) => w.wp), ops.returnTripRadiusKm);
@@ -300,6 +309,7 @@ export class ReturnTripService {
         pickups: picked.map((x) => {
           const t = waiting.find((w) => w.task.id === x.pickup.id)!.task;
           const seller = t.sellerId ? sellers.get(t.sellerId) : null;
+          const ret = t.kind === 'return_pickup' ? customerAddressText(t.address ?? returnOrders.get(t.orderId)?.shippingAddress ?? null) : null;
           return {
             taskId: t.id,
             orderReference: t.orderReference,
@@ -309,7 +319,9 @@ export class ReturnTripService {
             boxes: x.pickup.boxes,
             sellerId: seller?.id ?? t.sellerId ?? null,
             sellerName: seller?.name ?? null,
-            address: seller?.pickupAddress ?? t.pickupAddress ?? null,
+            address: ret ? ret.text : (seller?.pickupAddress ?? t.pickupAddress ?? null),
+            customerName: ret ? (returnOrders.get(t.orderId)?.customerName ?? null) : null,
+            area: ret ? ret.area : null,
             readyAt: t.readyAt ?? null,
             createdAt: t.createdAt,
           };

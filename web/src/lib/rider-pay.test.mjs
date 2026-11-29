@@ -56,8 +56,22 @@ test("a rate box: empty clears, 0 to 100 with two decimals, a comma works", () =
   assert.equal(m.rateInput("abc", false).problem, "An amount from 0 to 100.");
   assert.equal(m.rateInput("0.123", false).problem, "At most two decimals.");
   assert.equal(m.rateInput("0.123", true).problem, "Deux décimales au maximum.");
-  assert.equal(m.rateText(0.4), "0.4");
+  assert.equal(m.rateText(0.4), "0.40");
+  assert.equal(m.rateText(0.5), "0.50");
+  assert.equal(m.rateText(1), "1.00");
   assert.equal(m.rateText(null), "");
+  assert.equal(m.rateSettingText("0.5"), "0.50");
+  assert.equal(m.rateSettingText("1"), "1.00");
+  assert.equal(m.rateSettingText(undefined), "");
+  assert.equal(m.rateSettingText("abc"), "");
+  // what is typed is still accepted and saved as a number, with a comma or without trailing zeros
+  assert.deepEqual(m.rateInput("0,5", true), { value: 0.5, problem: null });
+  assert.deepEqual(m.rateInput("1", true), { value: 1, problem: null });
+  assert.equal(m.sameRate("0.5", "0.50"), true);
+  assert.equal(m.sameRate("0,5", "0.50"), true);
+  assert.equal(m.sameRate("", ""), true);
+  assert.equal(m.sameRate("", "0.00"), false);
+  assert.equal(m.sameRate("0.6", "0.50"), false);
 });
 
 test("lines of the next page are appended without repeats; a void needs a reason, a payment a reference", () => {

@@ -68,7 +68,7 @@ The **warehouse sweep** (`WarehouseOpsJob`, every 5 minutes, or `warehouseOps:ru
 ### `warehouse:pickupSuggestions { riderId?, hubId?, asOf? }` (supervisor or manager of the warehouse, `admin`, `admin_operations`)
 
 Answer `{ hubId, radiusKm, rule, autoAssign, riders: [ { riderId, riderName, shift: 'on'|'break'|'off', bagLoad, bagCapacity, bag: '7/12', lastSeenSeconds, pickups: [
-{ taskId, orderReference, kind, km, from: 'position'|'last_stop', boxes, sellerId, sellerName, address, readyAt, createdAt } ] } ] }`. Riders on shift with something
+{ taskId, orderReference, kind, km, from: 'position'|'last_stop', boxes, sellerId, sellerName, address, customerName, area, readyAt, createdAt } ] } ] }`. For a `return_pickup`, `address` is the customer's address as readable text (street lines, commune, city: the text the task view shows; never the JSON, the phone or the pin), `customerName` and `area` (commune, else city) say who and where, and `readyAt` is null: the desk shows `createdAt` as when it became ready. Seller pickups keep the seller's address and send `customerName`/`area` null. Riders on shift with something
 near and room in their bag, sorted nearest first (a `riderId` always returns that rider, with an empty list when nothing is near). A pickup is suggested
 when it is `pickup` (ready) or `return_pickup`, `unassigned`, in no run, in the rider's warehouse, within the radius, and fits in the bag counting what was already offered.
 Nothing is assigned by reading it: the desk assigns with the existing `logistics:assign`. An operator, other admin roles and other roles are refused
