@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'rider_store.dart';
 import 'trace_models.dart';
@@ -22,9 +23,25 @@ class TraceStore extends ChangeNotifier {
 
   Future<dynamic> _ask(Map<String, dynamic> body) => RiderStore.instance.request('rider:history', body);
 
+  /// A read was asked for before the socket was ready (the Work screen is built the moment the rider signs in, a beat before the
+  /// server has verified the socket and joined its rooms, and an event sent then is refused as "Riders only."): it is held here and
+  /// made by [onSocketReady]. Shown as the spinner, not as an error.
+  bool waiting = false;
+
+  /// The server verified the socket (`ready`): make the read that was held.
+  void onSocketReady() {
+    if (waiting) unawaited(load());
+  }
+
   /// Read the first page again (the list is replaced). Quiet on failure.
   Future<void> load() async {
     if (loading) return;
+    if (!RiderStore.instance.canAsk) {
+      waiting = true;
+      notifyListeners();
+      return;
+    }
+    waiting = false;
     loading = true;
     notifyListeners();
     try {
@@ -70,6 +87,7 @@ class TraceStore extends ChangeNotifier {
     loading = false;
     loadingMore = false;
     loaded = false;
+    waiting = false;
     loadError = null;
     notifyListeners();
   }

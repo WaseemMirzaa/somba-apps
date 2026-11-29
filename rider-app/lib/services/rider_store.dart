@@ -354,6 +354,7 @@ class RiderStore extends ChangeNotifier {
       // Held at the password change: the server refuses everything else, so nothing is loaded. The change reconnects.
       if (mustChangePassword) return;
       unawaited(refresh());
+      TraceStore.instance.onSocketReady();
       unawaited(ComplianceStore.instance.load()); // the documents reminder on the profile row
       // Push: asks for the permission and registers this device (no-op without Firebase).
       unawaited(PushService.instance.start(
@@ -550,6 +551,9 @@ class RiderStore extends ChangeNotifier {
 
   /// Any socket call (the support screens use it).
   Future<dynamic> request(String event, [Map<String, dynamic>? body]) => (transport ?? _socket.request)(event, body);
+
+  /// The socket is verified by the server (`ready`), or a test answers the calls itself: only then is a read sent.
+  bool get canAsk => transport != null || isConnected;
 
   /// Tests answer the socket calls themselves.
   @visibleForTesting

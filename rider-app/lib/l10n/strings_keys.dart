@@ -141,6 +141,7 @@ extension StringsKeys on Strings {
   String get workSuccessRate => t('work_success_rate');
   String get workByKind => t('work_by_kind');
   String get workSalaryNote => t('work_salary_note');
+  String get workSalaryNoteBonus => t('work_salary_note_bonus');
   String get delivered => t('delivered');
   String get inProgress => t('in_progress');
   String get notifications => t('notifications');

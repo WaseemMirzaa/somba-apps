@@ -40,6 +40,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() {
     RiderStore.instance.stats = const WorkStatsDto();
+    RiderStore.instance.incentivesEnabled = false;
   });
 
   Future<void> show(WidgetTester tester, String lang, {double width = 402, double textScale = 1.0}) async {
@@ -100,6 +101,25 @@ void main() {
           expect(find.descendant(of: row, matching: find.text('${k.value}')), findsOneWidget);
         }
         expect(find.text(s.workSalaryNote), findsOneWidget);
+      });
+    }
+
+    for (final lang in ['en', 'fr']) {
+      testWidgets('the footer note: salary-only copy while incentives are off, the bonus line while they are on ($lang)', (tester) async {
+        final s = Strings(lang);
+        RiderStore.instance.stats = WorkStatsDto.fromJson(_serverAnswer);
+        RiderStore.instance.incentivesEnabled = false;
+        await show(tester, lang);
+        expect(find.text(s.workSalaryNote), findsOneWidget);
+        expect(find.text(s.workSalaryNoteBonus), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        RiderStore.instance.incentivesEnabled = true;
+        await show(tester, lang);
+        // The old "not your pay" line contradicts the bonus card, so it is gone; the accurate line replaces it.
+        expect(find.text(s.workSalaryNote), findsNothing);
+        expect(find.text(s.workSalaryNoteBonus), findsOneWidget);
+        expect(find.byKey(const ValueKey('work-salary-note')), findsOneWidget);
       });
     }
 
