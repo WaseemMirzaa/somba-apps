@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, Repository } from 'typeorm';
+import { Brackets, In, IsNull, Repository } from 'typeorm';
 import { AuditLog, DeliveryTaskEvent, EARNING_STATUSES, EarningBasis, EarningStatus, Hub, HubOpsSettings, RiderEarning, Setting, User } from '../database/entities';
 import type { Locale } from '../common/locale';
 import { str } from '../common/validate';
@@ -53,11 +53,13 @@ export interface Totals {
   amountUsd: number;
   pendingUsd: number;
   approvedUsd: number;
+  /** Locked in a mobile-money payout that pawaPay has not settled yet. */
+  sendingUsd: number;
   paidUsd: number;
   lines: number;
 }
 
-const emptyTotals = (): Totals => ({ pickups: 0, deliveries: 0, parcels: 0, amountUsd: 0, pendingUsd: 0, approvedUsd: 0, paidUsd: 0, lines: 0 });
+const emptyTotals = (): Totals => ({ pickups: 0, deliveries: 0, parcels: 0, amountUsd: 0, pendingUsd: 0, approvedUsd: 0, sendingUsd: 0, paidUsd: 0, lines: 0 });
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function addTo(t: Totals, e: { basis: string; status: string; parcels: number; amountUsd: number; lines?: number }): void {
@@ -68,6 +70,7 @@ function addTo(t: Totals, e: { basis: string; status: string; parcels: number; a
   t.amountUsd = r2(t.amountUsd + e.amountUsd);
   if (e.status === 'pending') t.pendingUsd = r2(t.pendingUsd + e.amountUsd);
   else if (e.status === 'approved') t.approvedUsd = r2(t.approvedUsd + e.amountUsd);
+  else if (e.status === 'sending') t.sendingUsd = r2(t.sendingUsd + e.amountUsd);
   else if (e.status === 'paid') t.paidUsd = r2(t.paidUsd + e.amountUsd);
   t.lines += e.lines ?? 1;
 }
@@ -98,6 +101,14 @@ export interface EarningLine {
   paidAt: Date | null;
   paidRef: string | null;
   voidReason: string | null;
+  /** On a negative adjustment line: the paid line whose delivery was reversed. */
+  adjustsId: string | null;
+  /** On an adjustment line: why (the delivery was reversed). */
+  adjustReason: string | null;
+  /** The mobile-money payout the line is locked into / was paid by. */
+  payoutId: string | null;
+  /** Why the last mobile-money payout of the line failed. */
+  payoutNote: string | null;
 }
 
 const lineOf = (e: RiderEarning, riderName?: string): EarningLine => ({
@@ -117,6 +128,10 @@ const lineOf = (e: RiderEarning, riderName?: string): EarningLine => ({
   paidAt: e.paidAt ?? null,
   paidRef: e.paidRef ?? null,
   voidReason: e.voidReason ?? null,
+  adjustsId: e.adjustsId ?? null,
+  adjustReason: e.adjustReason ?? null,
+  payoutId: e.payoutId ?? null,
+  payoutNote: e.payoutNote ?? null,
 });
 
 const cursorOf = (e: Pick<RiderEarning, 'earnedAt' | 'id'>): string => Buffer.from(`${new Date(e.earnedAt).getTime()}|${e.id}`).toString('base64url');
@@ -278,16 +293,76 @@ export class IncentivesService implements OnModuleInit {
     return codes.filter((c) => !have.has(c));
   }
 
-  /** A leg was voided after it earned (it was reversed): its pending and approved credits are voided; a paid one is only flagged in the audit log. */
+  /**
+   * A leg was voided. Before it earned (an order cancelled, a refund of an open leg) its pending and approved credits are voided and a
+   * paid one is left alone. When a DELIVERED leg is reversed (`meta.reversal`: the customer never got the parcel) the credit is
+   * clawed back by the same rule at every step: pending / approved -> voided with the reason; already paid (or on its way to being
+   * paid: `sending`) -> a new negative adjustment line, pending, in the current period, linked to the original by `adjustsId`.
+   */
   private async voidTask(row: DeliveryTaskEvent): Promise<void> {
     const reason = (row.reason ?? 'Leg voided').slice(0, 200);
-    const lines = await this.earnings.find({ where: { taskId: row.taskId, status: In(['pending', 'approved'] as EarningStatus[]) } });
-    if (!lines.length) return;
+    const reversal = this.metaOf(row).reversal === true;
+    const open = await this.earnings.find({ where: { taskId: row.taskId, status: In(['pending', 'approved'] as EarningStatus[]) } });
     const now = new Date();
-    for (const l of lines) await this.earnings.update({ id: l.id }, { status: 'voided', voidReason: reason, voidedAt: now, voidedById: 'system' });
-    await this.audit({ id: 'system', role: 'system', name: 'System' }, 'rider.earning.voided', lines[0].id, `${lines[0].orderReference} · ${reason}`);
-    for (const rid of new Set(lines.map((l) => l.riderId))) this.emitter.toUser(rid, 'earnings:updated', { reason: 'voided' });
-    this.emitter.toRoles(PAY_ROOMS, 'riderPay:updated', { reason: 'voided' });
+    for (const l of open) await this.earnings.update({ id: l.id, status: l.status }, { status: 'voided', voidReason: reason, voidedAt: now, voidedById: 'system' });
+    if (open.length) await this.audit({ id: 'system', role: 'system', name: 'System' }, 'rider.earning.voided', open[0].id, `${open[0].orderReference} · ${reason}`);
+    const adjusted = reversal ? await this.adjust(row, reason) : [];
+    for (const rid of new Set([...open, ...adjusted].map((l) => l.riderId))) {
+      this.emitter.toUser(rid, 'earnings:updated', { reason: adjusted.some((a) => a.riderId === rid) ? 'adjusted' : 'voided' });
+      if (reversal) await this.tellReversal(rid, open.filter((l) => l.riderId === rid), adjusted.filter((l) => l.riderId === rid));
+    }
+    if (open.length || adjusted.length) this.emitter.toRoles(PAY_ROOMS, 'riderPay:updated', { reason: adjusted.length ? 'adjusted' : 'voided' });
+  }
+
+  /** The negative adjustment lines of a reversed delivery: one per paid or sending line of the task that has none yet. */
+  private async adjust(row: DeliveryTaskEvent, reason: string): Promise<RiderEarning[]> {
+    const paid = await this.earnings.find({ where: { taskId: row.taskId, status: In(['paid', 'sending'] as EarningStatus[]), adjustsId: IsNull() } });
+    const made: RiderEarning[] = [];
+    for (const orig of paid) {
+      if (await this.earnings.findOne({ where: { adjustsId: orig.id }, select: { id: true } })) continue; // already clawed back: a replayed decision
+      const when = new Date(row.at);
+      const period = periodOf(when, await this.zoneOf(orig.hubId), DEFAULT_PERIOD);
+      try {
+        made.push(
+          await this.earnings.save(
+            this.earnings.create({
+              riderId: orig.riderId,
+              hubId: orig.hubId ?? null,
+              traceEventId: row.id,
+              taskId: orig.taskId,
+              orderReference: orig.orderReference,
+              kind: orig.kind,
+              basis: orig.basis,
+              parcels: -orig.parcels,
+              codes: null,
+              rateUsd: orig.rateUsd,
+              amountUsd: -orig.amountUsd,
+              status: 'pending',
+              periodStart: period.start,
+              periodEnd: period.end,
+              earnedAt: when,
+              adjustsId: orig.id,
+              adjustReason: reason,
+            }),
+          ),
+        );
+      } catch (e) {
+        if (await this.earnings.findOne({ where: { adjustsId: orig.id }, select: { id: true } })) continue;
+        throw e;
+      }
+    }
+    if (made.length) await this.audit({ id: 'system', role: 'system', name: 'System' }, 'rider.earning.adjusted', made[0].id, `${made[0].orderReference} · $${fixed2(Math.abs(r2(made.reduce((t, l) => t + l.amountUsd, 0))))} · ${reason}`);
+    return made;
+  }
+
+  /** One notice to the rider whose delivery credit was taken back (cancelled, or an adjustment to come off a later payment). */
+  private async tellReversal(riderId: string, voided: RiderEarning[], adjusted: RiderEarning[]): Promise<void> {
+    if (!voided.length && !adjusted.length) return;
+    const ref = (voided[0] ?? adjusted[0]).orderReference;
+    const notice = adjusted.length
+      ? { title: 'Incentive adjusted', body: `$${fixed2(Math.abs(r2(adjusted.reduce((t, l) => t + l.amountUsd, 0))))} will be deducted from your next payment: the delivery of ${ref} was reversed.` }
+      : { title: 'Incentive cancelled', body: `The incentive for ${ref} was cancelled: the delivery was reversed.` };
+    await this.notifications.toUser(riderId, { ...notice, type: 'earnings', extra: { view: 'earnings' } }).catch((e: Error) => this.logger.warn(`reversal notice to ${riderId} failed: ${e.message}`));
   }
 
   // ───────────────────────── the rider's own view ─────────────────────────
@@ -489,6 +564,15 @@ export class IncentivesService implements OnModuleInit {
     throw new BadRequestException('Choose the lines or a period.');
   }
 
+  /** A rider's `approved` lines: those of one pay period (`periodStart`: a key or any date in it), or all of them. Oldest first. */
+  async approvedLines(riderId: string, periodStart?: unknown): Promise<RiderEarning[]> {
+    const qb = this.earnings.createQueryBuilder('e').where('e.riderId = :riderId AND e.status = :s', { riderId, s: 'approved' });
+    if (periodStart !== undefined && periodStart !== null && periodStart !== '') qb.andWhere('e.periodStart >= :from AND e.periodStart < :to', keyRange(this.keyOf(periodStart, '')));
+    const rows = await qb.orderBy('e.earnedAt', 'ASC').addOrderBy('e.id', 'ASC').take(PAY_BATCH_MAX + 1).getMany();
+    if (rows.length > PAY_BATCH_MAX) throw new BadRequestException(`Choose at most ${PAY_BATCH_MAX} lines at a time.`);
+    return rows;
+  }
+
   private summary(lines: RiderEarning[]) {
     return { updated: lines.length, amountUsd: r2(lines.reduce((s, l) => s + l.amountUsd, 0)), parcels: lines.reduce((s, l) => s + l.parcels, 0) };
   }
@@ -535,7 +619,10 @@ export class IncentivesService implements OnModuleInit {
     const reason = str(body.reason, 'Reason', { min: 3, max: 200 });
     const ids = Array.isArray(body.ids) ? body.ids : typeof body.id === 'string' ? [body.id] : [];
     const lines = await this.pick(v, { ids }, ['pending', 'approved', 'paid']);
-    if (!lines.length) throw new BadRequestException('Those lines cannot be voided.');
+    if (!lines.length) {
+      const locked = ids.length ? await this.earnings.count({ where: { id: In(ids.filter((x): x is string => typeof x === 'string')), status: 'sending' } }) : 0;
+      throw new BadRequestException(locked ? 'Those lines are being paid by mobile money. Wait for the result.' : 'Those lines cannot be voided.');
+    }
     const now = new Date();
     for (const l of lines) await this.earnings.update({ id: l.id }, { status: 'voided', voidReason: reason, voidedAt: now, voidedById: v.id });
     const out = this.summary(lines);
@@ -587,7 +674,7 @@ export class IncentivesService implements OnModuleInit {
 
   // ───────────────────────── audit ─────────────────────────
 
-  private async audit(actor: { id: string; role: string; name: string }, action: string, entityId: string, detail: string): Promise<void> {
+  async audit(actor: { id: string; role: string; name: string }, action: string, entityId: string, detail: string): Promise<void> {
     const log = await this.audits.save(this.audits.create({ actor: actor.name, role: actor.role, action, entity: 'rider_earning', entityId, detail: detail.slice(0, 1000) })).catch(() => null);
     if (log) this.emitter.toRoles(AUDIT_ROLES, 'audit:created', log);
   }

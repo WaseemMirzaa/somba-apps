@@ -39,6 +39,7 @@ import {
   PrivateFile,
   RefreshToken,
   RiderEarning,
+  RiderPayout,
   RiderShift,
   Product,
   ProductQuestion,
@@ -540,6 +541,8 @@ function steps(i: Ids): Step[] {
         ['hubId', i.hubs],
       ],
     },
+    // Mobile-money payouts of the demo riders (R7 / F3).
+    { label: 'rider_payouts', entity: RiderPayout, terms: [['riderId', i.users]] },
     {
       label: 'warehouse_exceptions',
       entity: WarehouseException,

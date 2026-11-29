@@ -40,7 +40,7 @@ Indexes: `(taskId)`, `(riderId, at)`, `(orderId)`, `(hubId, at)`.
 | `delivered` | `DeliveryService.updateStatus` on a leg that ends with the rider (delivery, express, return to seller, replacement); `OrdersService.updateStatus` closing legs by hand (`meta.manual`) |
 | `scanned_in` | `LogisticsService.onScanIn` (also each parcel of `RunsService.receive`): a leg that ends at a warehouse is finished by staff. `riderId` is the rider who brought it, `actorId` the staff member. A hand-closed warehouse leg is also `scanned_in` (`meta.manual`) |
 | `failed` | `DeliveryService.updateStatus` (a rider's failed attempt; `reason` is theirs) |
-| `voided` | `voidOrderTasks` (`Order cancelled`), `onSellerCancelled` (`Seller cancelled`), a refund (`Refunded`), `RunsService.close` for a parcel that never arrived (`Parcel missing from run TR-0042.`) |
+| `voided` | `voidOrderTasks` (`Order cancelled`), `onSellerCancelled` (`Seller cancelled`), a refund (`Refunded`), `RunsService.close` for a parcel that never arrived (`Parcel missing from run TR-0042.`), and (R7 / F3) a DELIVERED customer leg whose delivery was reversed (`LogisticsService.reverseDelivered`: reason `Delivery not received (dispute DSP-1234)`, `meta.reversal = true`, the task keeps its `delivered` status): the rider incentives take the credit back (rider-incentives.md section 10) |
 | `returned` | `LogisticsService.returnToSeller` (`Returned to seller`) |
 
 Not recorded (not a transition): making a task, re-opening a failed leg as a new attempt (the new task starts with an empty trace),

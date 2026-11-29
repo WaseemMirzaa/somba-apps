@@ -5,9 +5,13 @@ import type { DeliveryKind } from './delivery-task.entity';
 export type EarningBasis = 'pickup' | 'delivery';
 export const EARNING_BASES: readonly EarningBasis[] = ['pickup', 'delivery'];
 
-/** `pending` (earned) -> `approved` (finance agreed) -> `paid` (money handed over, with a reference). `voided` ends a line at any step. */
-export type EarningStatus = 'pending' | 'approved' | 'paid' | 'voided';
-export const EARNING_STATUSES: readonly EarningStatus[] = ['pending', 'approved', 'paid', 'voided'];
+/**
+ * `pending` (earned) -> `approved` (finance agreed) -> `paid` (money handed over, with a reference). `voided` ends a line at any step.
+ * `sending` is the lock of a mobile-money payout in flight: the line cannot be approved, voided or paid again until pawaPay answers
+ * (success: `paid`; failure: back to `approved` with the reason in `payoutNote`).
+ */
+export type EarningStatus = 'pending' | 'approved' | 'sending' | 'paid' | 'voided';
+export const EARNING_STATUSES: readonly EarningStatus[] = ['pending', 'approved', 'sending', 'paid', 'voided'];
 
 /**
  * The per-parcel incentive ledger (R6 / T2): one row per credit a rider earned, created from a trace event
@@ -23,6 +27,8 @@ export const EARNING_STATUSES: readonly EarningStatus[] = ['pending', 'approved'
 @Index('IDX_rider_earnings_period_status', ['periodStart', 'status'])
 @Index('IDX_rider_earnings_hub', ['hubId'])
 @Index('IDX_rider_earnings_task', ['taskId'])
+@Index('IDX_rider_earnings_payout', ['payoutId'])
+@Index('IDX_rider_earnings_adjusts', ['adjustsId'])
 @Entity('rider_earnings')
 export class RiderEarning {
   @PrimaryGeneratedColumn('uuid')
@@ -106,6 +112,25 @@ export class RiderEarning {
   /** Who voided it: a user id, or `system` when a reversed leg voided it. */
   @Column({ type: 'varchar', length: 40, nullable: true })
   voidedById: string | null;
+
+  /** The rider payout (`rider_payouts`) this line is locked into while `sending`, and settled by once `paid` through pawaPay. */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  payoutId: string | null;
+
+  /** Why the last mobile-money payout of this line failed (the line is back to `approved`). */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  payoutNote: string | null;
+
+  /**
+   * Set on a negative ADJUSTMENT line: the already-paid line whose delivery was reversed. Amount and parcels are negative, the basis
+   * is the original's, the period is the one the reversal happened in (a paid line is never edited).
+   */
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  adjustsId: string | null;
+
+  /** On an adjustment line: why the delivery was reversed (`Delivery not received (dispute DSP-1234)`). */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  adjustReason: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

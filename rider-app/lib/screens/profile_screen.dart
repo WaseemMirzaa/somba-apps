@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import '../l10n/notification_text.dart';
+import '../l10n/incentive_strings.dart' show IncentiveStrings;
+import '../l10n/payout_strings.dart';
+import '../services/payout_account_store.dart';
+import 'more/rider_auth.dart' show RiderField;
 import '../l10n/shift_strings.dart';
 import '../l10n/strings.dart';
 import '../services/models.dart';
@@ -114,6 +118,8 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const _DocumentsEntry(),
+              const SizedBox(height: 12),
+              const _PayoutEntry(),
               const SizedBox(height: 12),
               const NotificationsOffRow(),
               ListenableBuilder(
@@ -360,6 +366,162 @@ class _DocumentsEntryState extends State<_DocumentsEntry> {
           ],
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right_rounded, color: AppColors.faint),
+        ]),
+      ),
+    );
+  }
+}
+
+/// "Payout number": the mobile-money number the incentive is sent to (or "Not set"), with a way to edit it.
+class _PayoutEntry extends StatefulWidget {
+  const _PayoutEntry();
+  @override
+  State<_PayoutEntry> createState() => _PayoutEntryState();
+}
+
+class _PayoutEntryState extends State<_PayoutEntry> {
+  final _store = PayoutAccountStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    RiderStore.instance.addListener(_readWhenReady);
+    _readWhenReady();
+  }
+
+  @override
+  void dispose() {
+    RiderStore.instance.removeListener(_readWhenReady);
+    super.dispose();
+  }
+
+  // Read once the socket is ready (and again after a sign-in as someone else); a failed read is retried by the row's button.
+  void _readWhenReady() {
+    final r = RiderStore.instance;
+    if (r.status == ConnStatus.connected && _store.account == null && !_store.loading && _store.loadError == null) _store.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final a = _store.account;
+        final failed = a == null && _store.loadError != null;
+        final value = a == null ? (failed ? s.payoutLoadFailed : '…') : (a.hasNumber ? a.shown! : s.payoutNotSet);
+        final network = a?.operatorLabel;
+        return SurfaceCard(
+          key: const ValueKey('payout-entry'),
+          onTap: a == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(settings: const RouteSettings(name: 'payout-number'), builder: (_) => const PayoutNumberScreen())),
+          child: Row(children: [
+            const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.payoutTitle, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                const SizedBox(height: 2),
+                Text(value, key: const ValueKey('payout-value'), style: TextStyle(color: failed ? AppColors.danger : AppColors.ink, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                if (network != null) Text(network, key: const ValueKey('payout-network'), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              ]),
+            ),
+            if (failed)
+              TextButton(key: const ValueKey('payout-retry'), onPressed: _store.load, child: Text(Strings.of(context).earnRetry))
+            else if (a != null)
+              TextButton(
+                key: const ValueKey('payout-edit'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(settings: const RouteSettings(name: 'payout-number'), builder: (_) => const PayoutNumberScreen())),
+                child: Text(a.hasNumber ? s.payoutEdit : s.payoutAdd),
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// Edit the payout number: the phone, the network (a fallback when the number tells it) and Save / Remove. Outcomes are said in
+/// a snackbar; field errors are shown as well. The logic is in [PayoutFormController].
+class PayoutNumberScreen extends StatefulWidget {
+  const PayoutNumberScreen({super.key});
+  @override
+  State<PayoutNumberScreen> createState() => _PayoutNumberScreenState();
+}
+
+class _PayoutNumberScreenState extends State<PayoutNumberScreen> {
+  late final PayoutFormController _form;
+  late final TextEditingController _phone;
+
+  @override
+  void initState() {
+    super.initState();
+    final a = PayoutAccountStore.instance.account;
+    _form = PayoutFormController(PayoutAccountStore.instance, phone: a?.phone, operator: a?.operator);
+    _phone = TextEditingController(text: a?.phoneFormatted ?? a?.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _form.dispose();
+    super.dispose();
+  }
+
+  Future<void> _finish(Future<PayoutOutcome> run) async {
+    final r = await run;
+    if (!mounted) return;
+    showSnack(context, r.message);
+    if (r.ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Strings.of(context);
+    return Scaffold(
+      appBar: backAppBar(context, s.payoutTitle),
+      body: ListenableBuilder(
+        listenable: _form,
+        builder: (context, _) => ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 32), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
+          Text(s.payoutSub, style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.35)),
+          const SizedBox(height: 16),
+          RiderField(
+            fieldKey: const ValueKey('payout-phone'),
+            label: s.payoutPhone,
+            hint: '+243 81 234 5678',
+            icon: Icons.phone_outlined,
+            controller: _phone,
+            keyboard: TextInputType.phone,
+            autocorrect: false,
+            action: TextInputAction.done,
+            errorText: _form.phoneError,
+            onChanged: _form.phoneChanged,
+          ),
+          const SizedBox(height: 16),
+          Text(s.payoutNetwork, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.inkSoft)),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            key: ValueKey('payout-operator-${_form.operator}'),
+            initialValue: _form.operators.any((o) => o.code == _form.operator) ? _form.operator : null,
+            isExpanded: true,
+            hint: Text(s.payoutNetworkChoose),
+            decoration: InputDecoration(errorText: _form.operatorError, helperText: _form.predicts ? s.payoutNetworkAuto : null, helperMaxLines: 2, errorMaxLines: 2),
+            items: [for (final o in _form.operators) DropdownMenuItem(value: o.code, child: Text(o.label))],
+            onChanged: _form.busy ? null : _form.pickOperator,
+          ),
+          const SizedBox(height: 26),
+          PrimaryButton(s.save, key: const ValueKey('payout-save'), busy: _form.busy, onPressed: () => _finish(_form.save())),
+          if (PayoutAccountStore.instance.account?.hasNumber ?? false) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                key: const ValueKey('payout-remove'),
+                onPressed: _form.busy ? null : () => _finish(_form.remove()),
+                style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
+                child: Text(s.payoutRemove),
+              ),
+            ),
+          ],
         ]),
       ),
     );

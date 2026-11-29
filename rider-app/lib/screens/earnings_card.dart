@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../l10n/incentive_strings.dart';
+import '../l10n/payout_strings.dart';
 import '../l10n/strings.dart';
 import '../services/earnings_models.dart';
 import '../services/earnings_store.dart';
@@ -113,22 +114,36 @@ class _LineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = line.isVoided ? AppColors.faint : (line.isPaid ? AppColors.success : AppColors.accent);
+    final color = line.isVoided ? AppColors.faint : (line.isPaid ? AppColors.success : (line.isAdjustment ? AppColors.danger : AppColors.accent));
     final when = _when(line.earnedAt, s);
     final detail = [
-      '${s.earnBasis(line.basis)} · ${s.earnParcelCount(line.parcels)}',
+      '${s.earnBasis(line.basis)} · ${s.earnSignedParcels(line.parcels)}',
       '${line.orderReference} · $when',
     ];
+    final status = line.isPaidByMobileMoney ? s.earnPaidMobileMoney : s.earnStatus(line.status);
+    final reason = line.adjustReason;
     return Padding(
       key: ValueKey('earn-${line.id}'),
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (line.isAdjustment)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  [s.earnAdjustment, if (reason != null) s.earnAdjustReason(reason)].join(' · '),
+                  key: ValueKey('earn-adjust-${line.id}'),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
             Text(detail[0], style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
             Text(detail[1], maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
             Text(
-              [s.earnStatus(line.status), if (line.isPaid && line.paidRef != null) s.earnRef(line.paidRef!)].join(' · '),
+              [status, if (line.isPaid && line.paidRef != null) s.earnRef(line.paidRef!)].join(' · '),
+              key: ValueKey('earn-status-${line.id}'),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
@@ -138,7 +153,11 @@ class _LineRow extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           s.usd(line.amountUsd),
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: line.isVoided ? AppColors.faint : AppColors.ink, decoration: line.isVoided ? TextDecoration.lineThrough : null),
+          style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: line.isVoided ? AppColors.faint : (line.amountUsd < 0 ? AppColors.danger : AppColors.ink),
+              decoration: line.isVoided ? TextDecoration.lineThrough : null),
         ),
       ]),
     );

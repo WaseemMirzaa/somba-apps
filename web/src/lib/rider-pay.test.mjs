@@ -9,7 +9,7 @@ const { outputText } = ts.transpileModule(src, { compilerOptions: { module: ts.M
 const m = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
 
 test("every pay status has an English and a French label and a colour", () => {
-  for (const s of ["pending", "approved", "paid", "voided", "mixed"]) {
+  for (const s of ["pending", "approved", "sending", "paid", "voided", "mixed"]) {
     assert.notEqual(m.payStatusLabel(s, false), s);
     assert.notEqual(m.payStatusLabel(s, true), m.payStatusLabel(s, false));
   }
@@ -89,4 +89,33 @@ test("every leg kind a pay line can carry has a French label", () => {
   assert.equal(m.payLegLabel("delivery", true), "Livraison");
   assert.equal(m.payLegLabel("new_kind", false), "new kind");
   assert.equal(m.payBasisLabel("pickup", true), "Collecte");
+});
+
+test("payout statuses, adjustments and the clawback reason speak both languages", () => {
+  for (const s of ["requested", "sending", "paid", "failed"]) assert.notEqual(m.payoutStatusLabel(s, true), m.payoutStatusLabel(s, false));
+  assert.equal(m.payoutStatusLabel("paid", false), "Paid by mobile money");
+  assert.equal(m.payoutStatusVariant("failed"), "danger");
+  assert.equal(m.payStatusLabel("sending", false), "Sending…");
+  assert.equal(m.isAdjustment({ adjustsId: "x" }), true);
+  assert.equal(m.isAdjustment({ adjustsId: null }), false);
+  assert.equal(m.isAdjustment({}), false);
+  assert.equal(m.reasonLabel("Delivery not received (dispute DSP-7)", true), "Livraison non reçue (litige DSP-7)");
+  assert.equal(m.reasonLabel("Delivery not received (dispute DSP-7)", false), "Delivery not received (dispute DSP-7)");
+  assert.equal(m.reasonLabel(null, true), "");
+});
+
+test("the payout number is validated like the server does (DRC mobile, E.164)", () => {
+  for (const ok of ["0812345678", "+243 81 234 5678", "243812345678", "00243812345678", "812345678"]) assert.equal(m.normalizeDrcPhone(ok), "+243812345678", ok);
+  for (const bad of ["", "abc", "12345", "+33 6 12 34 56 78", "0712345678", "+243 8123 456789"]) assert.equal(m.normalizeDrcPhone(bad), null, bad);
+});
+
+test("why Pay by mobile money is disabled: pawaPay first (the server's text), then no number, then nothing approved", () => {
+  const off = { connected: false, reason: "pawaPay is not connected. Pay by hand and mark the lines paid." };
+  const on = { connected: true, reason: null };
+  assert.equal(m.payoutBlock({ approvedUsd: 5, hasPayoutAccount: true }, off, false), off.reason);
+  assert.match(m.payoutBlock({ approvedUsd: 5, hasPayoutAccount: true }, off, true), /pawaPay n'est pas connecté/);
+  assert.match(m.payoutBlock({ approvedUsd: 5, hasPayoutAccount: false }, on, false), /no payout number/);
+  assert.match(m.payoutBlock({ approvedUsd: 0, hasPayoutAccount: true }, on, false), /No approved lines/);
+  assert.equal(m.payoutBlock({ approvedUsd: 5, hasPayoutAccount: true }, on, false), null);
+  assert.equal(m.payoutBlock({ approvedUsd: 5, hasPayoutAccount: true }, undefined, false), null); // an older API: the server decides
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, CheckCheck, Clock, Package } from "lucide-react";
+import { Banknote, CheckCheck, Clock, Package, Send } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +17,15 @@ import { socketClient } from "@/lib/realtime/socket-client";
 import { saveCsvText } from "@/lib/seller-finance";
 import { fmtDateTime } from "@/lib/logistics";
 import { errMsg } from "@/lib/admin-live";
+import { PayMobileMoneyModal, PayoutAccountModal, PayoutsModal } from "@/components/rider-pay/rider-payout-dialogs";
 import {
+  isAdjustment,
   mergeLines,
   payBasisLabel,
+  payoutBlock,
+  payoutStatusLabel,
+  payoutStatusVariant,
+  reasonLabel,
   payLegLabel,
   payRefOk,
   payStatusLabel,
@@ -60,6 +66,9 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [linesOf, setLinesOf] = useState<PayRiderRow | null>(null);
+  const [mobileFor, setMobileFor] = useState<PayRiderRow | null>(null);
+  const [accountFor, setAccountFor] = useState<PayRiderRow | null>(null);
+  const [history, setHistory] = useState<{ rider: PayRiderRow | null } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -152,6 +161,9 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
           {fr ? "Les primes par colis sont désactivées : rien n'est crédité en ce moment. Les lignes déjà gagnées restent ici." : "Per-parcel incentives are switched off: nothing is being credited right now. Lines already earned stay here."}
         </NoticeBar>
       )}
+      {data && manage && data.mobileMoney && !data.mobileMoney.connected && (
+        <NoticeBar tone="info">{payoutBlock({ approvedUsd: 1, hasPayoutAccount: true }, data.mobileMoney, fr)}</NoticeBar>
+      )}
       {readOnly && <NoticeBar tone="info">{fr ? "Lecture seule : la finance approuve, paie et annule." : "Read only: finance approves, pays and voids."}</NoticeBar>}
 
       {data && (
@@ -169,7 +181,7 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
               {fr ? "Statut" : "Status"}
               <select className={select} value={status} onChange={(e) => setStatus(e.target.value)} aria-label={fr ? "Statut" : "Status"}>
                 <option value="">{fr ? "Tous" : "All"}</option>
-                {(["pending", "approved", "paid", "voided"] as const).map((s) => (
+                {(["pending", "approved", "sending", "paid", "voided"] as const).map((s) => (
                   <option key={s} value={s}>{payStatusLabel(s, fr)}</option>
                 ))}
               </select>
@@ -180,6 +192,7 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
               </Button>
               {manage && (
                 <>
+                  <Button variant="secondary" size="sm" onClick={() => setHistory({ rider: null })}>{fr ? "Versements" : "Payouts"}</Button>
                   <Button variant="approve" size="sm" disabled={pendingAll <= 0} onClick={() => open("approve")}>
                     {fr ? "Tout approuver" : "Approve all"}
                   </Button>
@@ -195,6 +208,7 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
             <StatCard title={fr ? "Colis" : "Parcels"} value={totals?.parcels ?? 0} icon={Package} />
             <StatCard title={fr ? "En attente" : "Pending"} value={usd(totals?.pendingUsd, fr)} icon={Clock} />
             <StatCard title={fr ? "Approuvé" : "Approved"} value={usd(totals?.approvedUsd, fr)} icon={CheckCheck} />
+            {(totals?.sendingUsd ?? 0) !== 0 && <StatCard title={fr ? "En cours d'envoi" : "Sending"} value={usd(totals?.sendingUsd, fr)} icon={Send} />}
             <StatCard title={fr ? "Payé" : "Paid"} value={usd(totals?.paidUsd, fr)} icon={Banknote} />
           </div>
 
@@ -209,6 +223,23 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
                       {r.hubName ? <p className="text-xs text-slate-500">{String(r.hubName)}</p> : null}
                     </div>
                   ) },
+                  ...(manage
+                    ? [
+                        { key: "payoutPhoneMasked", label: fr ? "Numéro de versement" : "Payout number", render: (r: Record<string, unknown>) => {
+                          const row = r as unknown as PayRiderRow;
+                          return (
+                            <div data-testid="payout-number">
+                              {row.hasPayoutAccount ? (
+                                <p className="whitespace-nowrap">{row.payoutPhoneMasked}{row.payoutOperatorLabel ? <span className="ml-1 text-xs text-slate-500">{row.payoutOperatorLabel}</span> : null}</p>
+                              ) : (
+                                <p className="text-xs text-amber-700">{fr ? "Non renseigné" : "Not set"}</p>
+                              )}
+                              <button type="button" className="text-xs text-[var(--primary)] underline" onClick={() => setAccountFor(row)}>{row.hasPayoutAccount ? (fr ? "Modifier" : "Edit") : fr ? "Ajouter" : "Add"}</button>
+                            </div>
+                          );
+                        } },
+                      ]
+                    : []),
                   { key: "pickups", label: fr ? "Collectes" : "Pickups" },
                   { key: "deliveries", label: fr ? "Livraisons" : "Deliveries" },
                   { key: "parcels", label: fr ? "Colis" : "Parcels" },
@@ -220,7 +251,13 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
                         <Badge variant={payStatusVariant(row.status)}>{payStatusLabel(row.status, fr)}</Badge>
                         {row.status === "mixed" && (
                           <p className="mt-1 text-xs text-slate-500">
-                            {[row.pendingUsd > 0 ? `${payStatusLabel("pending", fr)} ${usd(row.pendingUsd, fr)}` : "", row.approvedUsd > 0 ? `${payStatusLabel("approved", fr)} ${usd(row.approvedUsd, fr)}` : "", row.paidUsd > 0 ? `${payStatusLabel("paid", fr)} ${usd(row.paidUsd, fr)}` : ""].filter(Boolean).join(" · ")}
+                            {[row.pendingUsd > 0 ? `${payStatusLabel("pending", fr)} ${usd(row.pendingUsd, fr)}` : "", row.approvedUsd > 0 ? `${payStatusLabel("approved", fr)} ${usd(row.approvedUsd, fr)}` : "", (row.sendingUsd ?? 0) > 0 ? `${payStatusLabel("sending", fr)} ${usd(row.sendingUsd, fr)}` : "", row.paidUsd > 0 ? `${payStatusLabel("paid", fr)} ${usd(row.paidUsd, fr)}` : ""].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
+                        {manage && row.lastPayout && row.lastPayout.status !== "paid" && (
+                          <p className="mt-1 text-xs">
+                            <Badge variant={payoutStatusVariant(row.lastPayout.status)}>{payoutStatusLabel(row.lastPayout.status, fr)}</Badge>
+                            {row.lastPayout.status === "failed" && row.lastPayout.failureReason ? <span className="ml-1 text-red-600">{row.lastPayout.failureReason}</span> : null}
                           </p>
                         )}
                       </div>
@@ -233,6 +270,12 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
                         <Button variant="secondary" size="sm" onClick={() => setLinesOf(row)}>{fr ? "Détail" : "Lines"}</Button>
                         {manage && row.pendingUsd > 0 && <Button variant="approve" size="sm" onClick={() => open("approve", row)}>{fr ? "Approuver" : "Approve"}</Button>}
                         {manage && row.approvedUsd > 0 && <Button size="sm" onClick={() => open("pay", row)}>{fr ? "Marquer payé" : "Mark paid"}</Button>}
+                        {manage && row.approvedUsd > 0 && (
+                          <Button size="sm" variant="secondary" data-testid="pay-mobile-money" disabled={!!payoutBlock(row, data.mobileMoney, fr)} title={payoutBlock(row, data.mobileMoney, fr) ?? undefined} onClick={() => setMobileFor(row)}>
+                            {fr ? "Payer par mobile money" : "Pay by mobile money"}
+                          </Button>
+                        )}
+                        {manage && row.lastPayout && <Button variant="secondary" size="sm" onClick={() => setHistory({ rider: row })}>{fr ? "Versements" : "Payouts"}</Button>}
                       </div>
                     );
                   } },
@@ -286,6 +329,9 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
         )}
       </Modal>
 
+      {mobileFor && data && <PayMobileMoneyModal rider={mobileFor} periodKey={data.period.key} onClose={() => setMobileFor(null)} onDone={() => void load()} />}
+      {accountFor && <PayoutAccountModal rider={accountFor} onClose={() => setAccountFor(null)} onSaved={() => void load()} />}
+      {history && <PayoutsModal rider={history.rider} onClose={() => setHistory(null)} />}
       {linesOf && data && <LinesModal rider={linesOf} periodKey={data.period.key} status={status} manage={manage} onClose={() => setLinesOf(null)} onChanged={() => void load()} />}
     </div>
   );
@@ -372,7 +418,7 @@ function LinesModal({ rider, periodKey, status, manage, onClose, onChanged }: { 
                 {lines.map((l) => (
                   <tr key={l.id} data-line-status={l.status}>
                     <td className="whitespace-nowrap py-2 pr-4 text-slate-600">{fmtDateTime(l.earnedAt, fr)}</td>
-                    <td className="py-2 pr-4">{l.orderReference}<span className="ml-1 text-xs text-slate-500">{payLegLabel(l.kind, fr)}</span></td>
+                    <td className="py-2 pr-4">{l.orderReference}<span className="ml-1 text-xs text-slate-500">{payLegLabel(l.kind, fr)}</span>{isAdjustment(l) ? <Badge variant="danger" className="ml-2">{fr ? "Ajustement" : "Adjustment"}</Badge> : null}</td>
                     <td className="py-2 pr-4">{payBasisLabel(l.basis, fr)}</td>
                     <td className="py-2 pr-4">{l.parcels}</td>
                     <td className="py-2 pr-4">{usd(l.rateUsd, fr)}</td>
@@ -380,10 +426,13 @@ function LinesModal({ rider, periodKey, status, manage, onClose, onChanged }: { 
                     <td className="py-2 pr-4">
                       <Badge variant={payStatusVariant(l.status)}>{payStatusLabel(l.status, fr)}</Badge>
                       {l.paidRef && l.status === "paid" ? <p className="mt-1 text-xs text-slate-500">{fr ? "réf." : "ref"} {l.paidRef}</p> : null}
-                      {l.voidReason ? <p className="mt-1 text-xs text-slate-500">{l.voidReason}</p> : null}
+                      {l.voidReason ? <p className="mt-1 text-xs text-slate-500">{reasonLabel(l.voidReason, fr)}</p> : null}
+                      {isAdjustment(l) && l.adjustReason ? <p className="mt-1 text-xs text-slate-500">{reasonLabel(l.adjustReason, fr)}</p> : null}
+                      {l.status === "approved" && l.payoutNote ? <p className="mt-1 text-xs text-red-600">{fr ? "Dernier versement refusé : " : "Last payout failed: "}{l.payoutNote}</p> : null}
+                      {l.status === "paid" && l.payoutId ? <p className="mt-1 text-xs text-slate-500">{fr ? "par mobile money" : "by mobile money"}</p> : null}
                     </td>
                     <td className="py-2">
-                      {manage && l.status !== "voided" ? <Button variant="reject" size="sm" onClick={() => { setVoiding(l); setReason(""); setVoidError(null); }}>{fr ? "Annuler" : "Void"}</Button> : null}
+                      {manage && l.status !== "voided" && l.status !== "sending" ? <Button variant="reject" size="sm" onClick={() => { setVoiding(l); setReason(""); setVoidError(null); }}>{fr ? "Annuler" : "Void"}</Button> : null}
                     </td>
                   </tr>
                 ))}

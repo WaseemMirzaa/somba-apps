@@ -74,6 +74,8 @@ export { DeliveryTaskEvent, TRACE_EVENT_TYPES } from './delivery-task-event.enti
 export type { TraceEventType } from './delivery-task-event.entity';
 export { RiderEarning, EARNING_BASES, EARNING_STATUSES } from './rider-earning.entity';
 export type { EarningBasis, EarningStatus } from './rider-earning.entity';
+export { RiderPayout, RIDER_PAYOUT_STATUSES } from './rider-payout.entity';
+export type { RiderPayoutStatus } from './rider-payout.entity';
 export { ParcelGroup } from './parcel-group.entity';
 export { ParcelGroupOrder } from './parcel-group-order.entity';
 export type { ParcelScanStage } from './parcel-scan.entity';
@@ -170,6 +172,7 @@ import { Parcel } from './parcel.entity';
 import { ParcelScan } from './parcel-scan.entity';
 import { DeliveryTaskEvent } from './delivery-task-event.entity';
 import { RiderEarning } from './rider-earning.entity';
+import { RiderPayout } from './rider-payout.entity';
 import { ParcelGroup } from './parcel-group.entity';
 import { ParcelGroupOrder } from './parcel-group-order.entity';
 import { WarehouseBatch } from './warehouse-batch.entity';
@@ -252,6 +255,7 @@ export const ENTITIES = [
   ParcelScan,
   DeliveryTaskEvent,
   RiderEarning,
+  RiderPayout,
   ParcelGroup,
   ParcelGroupOrder,
   WarehouseBatch,

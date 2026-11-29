@@ -12,10 +12,19 @@ describe('IncentivesGateway', () => {
     exportCsv: jest.fn(async () => (calls.push('export'), { filename: 'x.csv', csv: '', rows: 0, truncated: false })),
     hubRates: jest.fn(async () => ({ hubs: [] })),
   };
+  const riderPayouts = {
+    decorate: jest.fn(async (answer: object) => ({ ...answer, mobileMoney: { connected: true, reason: null } })),
+    payMobileMoney: jest.fn(async () => (calls.push('pay'), { status: 'sending' })),
+    history: jest.fn(async () => (calls.push('payouts'), { payouts: [] })),
+    of: jest.fn(async () => (calls.push('account'), { phone: '+243812345678' })),
+    setFor: jest.fn(async () => (calls.push('setAccount'), { phone: '+243812345678' })),
+    own: jest.fn(async () => (calls.push('own'), { phone: null })),
+    setOwn: jest.fn(async () => (calls.push('setOwn'), { phone: null })),
+  };
   const hubOps = { update: jest.fn(async () => ({})) };
   let row: { hubId: string | null; warehouseTier: string; active: boolean } | null;
   const users = { findOne: jest.fn(async () => row) };
-  const gw = new IncentivesGateway(incentives as never, hubOps as never, users as never);
+  const gw = new IncentivesGateway(incentives as never, riderPayouts as never, hubOps as never, users as never);
   const as = (role: string, id = 'u1') => ({ id: 's', handshake: {}, data: { user: { id, role, name: `${role} name` } } }) as never;
   const REFUSED = 'Only finance admins and warehouse managers can see rider pay.';
 
@@ -75,5 +84,36 @@ describe('IncentivesGateway', () => {
   it('setting a warehouse rate sends only the two rate fields to the hub settings, as the finance admin', async () => {
     expect(await gw.setHubRate(as('admin_finance', 'f1'), { hubId: 'h1', ratePickupUsd: 0.4, rateDeliveryUsd: null, batchSize: 99, autoAssign: true })).toMatchObject({ ok: true });
     expect(hubOps.update).toHaveBeenCalledWith({ id: 'f1', role: 'admin_finance', name: 'admin_finance name', hubId: null, tier: null }, 'h1', { ratePickupUsd: 0.4, rateDeliveryUsd: null });
+  });
+
+  it('the payout events reach the finance admins only; a warehouse manager and every other role is refused before the service is asked', async () => {
+    for (const role of ['admin', 'admin_finance']) {
+      expect(await gw.payMobileMoney(as(role), { riderId: 'r1' })).toMatchObject({ ok: true });
+      expect(await gw.payouts(as(role), {})).toMatchObject({ ok: true });
+      expect(await gw.payoutAccount(as(role), { riderId: 'r1' })).toMatchObject({ ok: true });
+      expect(await gw.setPayoutAccount(as(role), { riderId: 'r1', phone: '0812345678' })).toMatchObject({ ok: true });
+    }
+    jest.clearAllMocks();
+    for (const role of ['admin_operations', 'rider', 'seller', 'customer', 'guest']) {
+      for (const call of [gw.payMobileMoney(as(role), {}), gw.payouts(as(role), {}), gw.payoutAccount(as(role), {}), gw.setPayoutAccount(as(role), {})]) expect(await call).toMatchObject({ ok: false });
+    }
+    // a warehouse manager passes the door (it is the service that refuses a write), and the service refuses
+    riderPayouts.payMobileMoney.mockRejectedValueOnce(new Error('Only finance admins can see or change a rider\'s payout number.'));
+    expect(await gw.payMobileMoney(as('warehouse_staff'), { riderId: 'r1' })).toMatchObject({ ok: false });
+  });
+
+  it("a rider reads and sets their OWN payout number (the id is the socket's); nobody else uses the rider events", async () => {
+    expect(await gw.riderAccountGet(as('rider', 'rider-1'))).toMatchObject({ ok: true });
+    expect(riderPayouts.own).toHaveBeenCalledWith('rider-1');
+    expect(await gw.riderAccountSet(as('rider', 'rider-1'), { phone: '0812345678', riderId: 'someone-else' })).toMatchObject({ ok: true });
+    expect(riderPayouts.setOwn).toHaveBeenCalledWith('rider-1', expect.objectContaining({ phone: '0812345678' }));
+    for (const role of ['customer', 'seller', 'admin', 'admin_finance', 'warehouse_staff', 'guest']) {
+      expect(await gw.riderAccountGet(as(role))).toEqual({ ok: false, error: role === 'guest' ? 'Sign in to continue.' : 'Riders only.' });
+      expect(await gw.riderAccountSet(as(role), { phone: '0812345678' })).toMatchObject({ ok: false });
+    }
+  });
+
+  it('riderPay:list is decorated with the payout state (the number is never part of it in full)', async () => {
+    expect(await gw.list(as('admin_finance'), {})).toEqual({ ok: true, data: { riders: [], mobileMoney: { connected: true, reason: null } } });
   });
 });

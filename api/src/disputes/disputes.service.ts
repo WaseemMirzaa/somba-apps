@@ -777,6 +777,7 @@ export class DisputesService implements OnModuleInit, OnModuleDestroy {
       (outcome === 'refund_full' ? refundedPhrase(refundedTo) : outcome === 'refund_partial' ? 'Partially refunded' : outcome === 'replacement' ? 'Replacement approved' : 'Rejected');
     const closed = await this.close(d, outcome === 'reject' ? 'rejected' : 'resolved', outcome, resolution, OPEN_STAGES, undefined, refundUsd, resolutionTr);
     void replacementNote;
+    await this.reverseDelivery(d, outcome, admin);
     return closed;
   }
 
@@ -846,7 +847,7 @@ export class DisputesService implements OnModuleInit, OnModuleDestroy {
         refundedTo = paid.refund.refundTo;
       }
     }
-    return this.close(
+    const closed = await this.close(
       dispute,
       'resolved',
       opts.refund ? (dispute.type === 'return' ? 'return_refund' : 'refund_full') : 'reject',
@@ -856,6 +857,23 @@ export class DisputesService implements OnModuleInit, OnModuleDestroy {
       refundUsd,
       resolutionTr,
     );
+    if (opts.refund) await this.reverseDelivery(dispute, 'refund_full');
+    return closed;
+  }
+
+  /**
+   * A "not received" dispute decided FOR the customer (refund, partial refund or replacement) means the delivery did not happen: the
+   * rider's delivery credit of the order's delivered customer legs is taken back (docs/contracts/rider-incentives.md section 10). Every
+   * other dispute and every return (damaged, wrong item, missing, return for a refund after a real delivery) keeps the rider's pay.
+   * Best effort: the decision is already saved, a failure here is logged.
+   */
+  private async reverseDelivery(d: Dispute, outcome: string, actor?: Viewer): Promise<void> {
+    if (d.type !== 'dispute' || d.category !== 'not_received' || !['refund_full', 'refund_partial', 'replacement'].includes(outcome)) return;
+    try {
+      await this.logistics.reverseDelivery(d.orderId, `Delivery not received (dispute ${d.reference})`, actor ? { id: actor.id, role: actor.role } : null);
+    } catch (e) {
+      this.logger.warn(`Could not reverse the delivery credit of dispute ${d.reference}: ${(e as Error).message}`);
+    }
   }
 
   async reject(disputeId: string, resolution?: string): Promise<DisputeView> {
