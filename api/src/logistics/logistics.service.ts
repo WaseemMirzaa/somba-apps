@@ -20,6 +20,7 @@ import {
   User,
 } from '../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TraceActor, TraceService } from '../trace/trace.service';
 import { AUDIT_ROLES } from '../common/role-groups';
 import { isCodeLocked } from '../delivery/delivery-code-lock';
 import { RealtimeEmitter } from '../realtime/realtime-emitter';
@@ -203,7 +204,13 @@ export class LogisticsService {
     @Optional() private readonly translations?: TranslationService,
     @Optional() private readonly hubOps?: HubOpsSettingsService,
     @Optional() private readonly parcels?: ParcelsService,
+    @Optional() private readonly trace?: TraceService,
   ) {}
+
+  /** The trace ledger's view of who acted (no actor = the system itself: seed, jobs, auto-assignment). */
+  private static whoActed(actor: Actor | null | undefined): TraceActor | null {
+    return actor ? { id: actor.id, role: actor.role } : null;
+  }
 
   // ── listeners (after-sale and others follow the legs) ────────────────────────
   /** Be told when a leg is created, assigned, picked up, scanned in, delivered or failed. Errors in a listener are logged, never thrown. */
@@ -1083,6 +1090,7 @@ export class LogisticsService {
       .execute();
     if (!claim.affected) throw new BadRequestException('This delivery was just updated. Refresh and try again.');
     const saved = (await this.tasks.findOne({ where: { id: task.id } }))!;
+    await this.trace?.record({ task: saved, type: 'scanned_in', actor: LogisticsService.whoActed(actor) });
     this.audit(actor, 'parcel.received', saved);
 
     const next: DeliveryTask[] = [];
@@ -1429,6 +1437,7 @@ export class LogisticsService {
       .execute();
     if (!claim.affected) throw new BadRequestException('This delivery is no longer available.');
     const saved = (await this.tasks.findOne({ where: { id: task.id } }))!;
+    await this.trace?.handover(saved, { from: task.riderId, to: rider.id, actor: LogisticsService.whoActed(actor) });
     // The rider who had it before is told it left their list (a minimal payload: nothing about the new rider).
     if (task.riderId && task.riderId !== rider.id) {
       const gone = { id: saved.id, orderId: saved.orderId, orderReference: saved.orderReference, kind: saved.kind, status: 'unassigned', removed: true, reason: 'reassigned' };
@@ -1546,6 +1555,7 @@ export class LogisticsService {
       .execute();
     if (!claim.affected) throw new BadRequestException('This parcel was just updated. Refresh and try again.');
     const closed = (await this.tasks.findOne({ where: { id: task.id } }))!;
+    await this.trace?.record({ task: closed, type: 'returned', riderId: task.riderId, actor: LogisticsService.whoActed(actor), reason: RETURN_TO_SELLER_REASON });
     if (task.riderId) {
       const gone = { id: closed.id, orderId: closed.orderId, orderReference: closed.orderReference, kind: closed.kind, status: 'unassigned', removed: true, reason: 'reassigned' };
       for (const ev of ['task:updated', 'delivery:updated']) this.emitter.toUser(task.riderId, ev, gone);
@@ -1684,6 +1694,7 @@ export class LogisticsService {
       .execute();
     if (!claim.affected) throw new BadRequestException('This delivery was just updated. Refresh and try again.');
     const saved = (await this.tasks.findOne({ where: { id: task.id } }))!;
+    await this.trace?.record({ task: saved, type: 'picked_up', actor: LogisticsService.whoActed(actor) });
     this.audit(actor, 'parcel.dispatched', saved);
     await this.afterRiderStatus(saved, 'picked_up');
     return saved;
@@ -1917,6 +1928,7 @@ export class LogisticsService {
     for (const t of open) {
       await this.tasks.update({ id: t.id }, { status: 'failed', failureReason: reason });
       const saved = (await this.tasks.findOne({ where: { id: t.id } }))!;
+      await this.trace?.record({ task: saved, type: 'voided', reason });
       await this.emitTask(saved);
       await this.fire('voided', saved);
     }
@@ -1932,6 +1944,7 @@ export class LogisticsService {
     for (const t of open) {
       await this.tasks.update({ id: t.id }, { status: 'failed', failureReason: 'Seller cancelled' });
       const saved = (await this.tasks.findOne({ where: { id: t.id } }))!;
+      await this.trace?.record({ task: saved, type: 'voided', reason: 'Seller cancelled' });
       await this.emitTask(saved);
       await this.fire('voided', saved);
     }
@@ -2065,12 +2078,12 @@ export class LogisticsService {
   }
 
   /** Active riders a task can be given to, with their open workload. */
-  async ridersFor(task: DeliveryTask): Promise<{ id: string; name: string; phone: string | null; hubId: string | null; activeTasks: number }[]> {
+  async ridersFor(task: DeliveryTask): Promise<{ id: string; name: string; phone: string | null; hubId: string | null; activeTasks: number; lastLat: number | null; lastLng: number | null; lastPositionAt: Date | null }[]> {
     const riders = await this.users.find({ where: { role: 'rider', active: true } });
     const fit = riders.filter((r) => riderFits(task, r.hubId));
     if (!fit.length) return [];
     const open = await this.tasks.find({ where: { riderId: In(fit.map((r) => r.id)), status: In(['assigned', 'picked_up', 'in_transit']) }, select: ['id', 'riderId'] });
-    return fit.map((r) => ({ id: r.id, name: r.name, phone: r.phone, hubId: r.hubId ?? null, activeTasks: open.filter((t) => t.riderId === r.id).length }));
+    return fit.map((r) => ({ id: r.id, name: r.name, phone: r.phone, hubId: r.hubId ?? null, activeTasks: open.filter((t) => t.riderId === r.id).length, lastLat: r.lastLat ?? null, lastLng: r.lastLng ?? null, lastPositionAt: r.lastPositionAt ?? null }));
   }
 
   /** Does a warehouse see this task? */

@@ -144,6 +144,19 @@ export class User {
   @Column({ type: 'boolean', default: false })
   mustChangePassword: boolean;
 
+  /**
+   * A rider's last known position and when it was stored (null for everyone else, and for a rider who never shared one).
+   * Written by `delivery:location` and `rider:position` (throttled, see `trace/position.ts`).
+   */
+  @Column({ type: 'float', nullable: true })
+  lastLat: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  lastLng: number | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  lastPositionAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

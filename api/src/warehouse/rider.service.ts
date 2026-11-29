@@ -39,6 +39,10 @@ export class RiderService {
       phone: r.phone,
       hubId: r.hubId ?? null,
       activeTasks: open.filter((t) => t.riderId === r.id).length,
+      // Last known position and when it was stored (null = never shared): what "last seen" shows.
+      lastLat: r.lastLat ?? null,
+      lastLng: r.lastLng ?? null,
+      lastPositionAt: r.lastPositionAt ?? null,
     }));
   }
 

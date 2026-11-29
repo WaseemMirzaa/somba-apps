@@ -17,6 +17,7 @@ import { ExceptionForm } from "@/components/warehouse/exception-form";
 import { LegActions } from "@/components/warehouse/leg-actions";
 import { LegBadges, LegRoute, WaitingForSellerNote } from "@/components/warehouse/leg-card";
 import { OpsLoading } from "@/components/warehouse/ops-state";
+import { TraceTimeline } from "@/components/warehouse/trace-timeline";
 import { useLocale } from "@/context/locale-context";
 import { useOpsBase, useOpsPath } from "@/lib/ops-path";
 import { LEG_KIND, LEG_STATUS, endpointName, fmtDateTime, legItemVariant, legItemsText, legStatusVariant, mapsLink, pickL, isHubBound, isCustomerLeg } from "@/lib/logistics";
@@ -228,6 +229,8 @@ export default function WarehouseLegDetailPage() {
             ]}
           />
         </DetailGridSection>
+
+        <TraceTimeline taskId={task.id} />
 
         <DetailGridSection title={fr ? "Les autres trajets de cette commande" : "Other legs of this order"} span={3}>
           {journey.length === 0 ? (

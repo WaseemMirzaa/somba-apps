@@ -57,6 +57,7 @@ import { ORDER_HUB_SQL, hubsOfOrder, orderHubParams, pushOrderToOps } from '../l
 import { parseAddressPin } from '../common/geo/geo';
 import { inRoleGroup } from '../common/role-groups';
 import { ORDER_REF_PREFIX, normalizeOrderRef } from '../common/order-ref';
+import { TraceService, finishedType } from '../trace/trace.service';
 import { ORDER_ACCESS_DENIED, OrderAudience, orderAudienceOf, withoutAddress } from '../common/order-access';
 
 /**
@@ -179,6 +180,7 @@ export class OrdersService {
     private readonly routingSvc?: RoutingService,
     private readonly coupons?: CouponsService,
     private readonly parcelsSvc?: ParcelsService,
+    private readonly trace?: TraceService,
   ) {
     // Mobile-money confirmations arrive asynchronously (webhook): the payment
     // service tells us when an order's payment is finally settled.
@@ -1525,6 +1527,8 @@ export class OrdersService {
         task.status = 'delivered';
         task.deliveredAt = now;
         await this.deliveries.save(task);
+        // Closed by hand: no rider moved it, so the row says who closed it (and that it was by hand).
+        await this.trace?.record({ task, type: finishedType(task.kind), actor: actor ? { id: actor.id, role: actor.role } : null, meta: { manual: true } });
         await this.logistics.emitTask(task);
       }
       // Every line that had not reached the customer has now (the order is delivered by hand): stamp them with the closing leg.

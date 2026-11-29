@@ -70,6 +70,8 @@ export { HubLane } from './hub-lane.entity';
 export { TransferRun } from './transfer-run.entity';
 export { Parcel } from './parcel.entity';
 export { ParcelScan } from './parcel-scan.entity';
+export { DeliveryTaskEvent, TRACE_EVENT_TYPES } from './delivery-task-event.entity';
+export type { TraceEventType } from './delivery-task-event.entity';
 export { ParcelGroup } from './parcel-group.entity';
 export { ParcelGroupOrder } from './parcel-group-order.entity';
 export type { ParcelScanStage } from './parcel-scan.entity';
@@ -164,6 +166,7 @@ import { HubLane } from './hub-lane.entity';
 import { TransferRun } from './transfer-run.entity';
 import { Parcel } from './parcel.entity';
 import { ParcelScan } from './parcel-scan.entity';
+import { DeliveryTaskEvent } from './delivery-task-event.entity';
 import { ParcelGroup } from './parcel-group.entity';
 import { ParcelGroupOrder } from './parcel-group-order.entity';
 import { WarehouseBatch } from './warehouse-batch.entity';
@@ -244,6 +247,7 @@ export const ENTITIES = [
   TransferRun,
   Parcel,
   ParcelScan,
+  DeliveryTaskEvent,
   ParcelGroup,
   ParcelGroupOrder,
   WarehouseBatch,

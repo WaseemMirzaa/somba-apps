@@ -628,6 +628,15 @@ export const ERROR_FR_EXACT: Record<string, string> = {
   'You are sending too many invitations. Try again in an hour.': 'Vous envoyez trop d’invitations. Réessayez dans une heure.',
   'You do not work for a store.': 'Vous ne travaillez pour aucune boutique.',
 
+  // ── trace ledger ──
+  'Choose a period.': 'Choisissez une période.',
+  'Moved to another run': 'Déplacé vers une autre tournée',
+  'Removed from run': 'Retiré de la tournée',
+  'Returned to seller': 'Renvoyé au vendeur',
+  'Seller cancelled': 'Annulé par le vendeur',
+  'Choose a task, an order or a rider.': 'Choisissez une tâche, une commande ou un livreur.',
+  'Only supervisors and managers can see a rider\'s history.': 'Seuls les superviseurs et les responsables peuvent voir l’historique d’un livreur.',
+
   // ── shifts ──
   'Only supervisors and managers can see rider attendance.': 'Seuls les superviseurs et les responsables peuvent voir la présence des livreurs.',
   'Start your shift first.': 'Commencez d’abord votre service.',

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { AuditLog, DeliveryTask, Hub, TransferRun, TransferRunStatus, User, WarehouseException } from '../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TraceService } from '../trace/trace.service';
 import { AUDIT_ROLES } from '../common/role-groups';
 import { RealtimeEmitter } from '../realtime/realtime-emitter';
 import { Actor, LogisticsService } from './logistics.service';
@@ -68,6 +69,7 @@ export class RunsService {
     private readonly notifications: NotificationsService,
     private readonly emitter: RealtimeEmitter,
     @Optional() private readonly parcels?: ParcelsService,
+    @Optional() private readonly trace?: TraceService,
   ) {}
 
   // ── views and pushes ─────────────────────────────────────────────────────────
@@ -227,10 +229,11 @@ export class RunsService {
   }
 
   /** Put tasks in a run; when it has a driver they are given to that driver (they were not theirs before). */
-  private async attach(run: TransferRun, tasks: DeliveryTask[]): Promise<void> {
+  private async attach(run: TransferRun, tasks: DeliveryTask[], actor: Actor): Promise<void> {
     for (const t of tasks) {
       const gone = t.riderId && t.riderId !== run.riderId ? t.riderId : null;
       await this.tasks.update({ id: t.id }, { runId: run.id, riderId: run.riderId ?? null, status: run.riderId ? 'assigned' : 'unassigned' });
+      await this.trace?.handover(t, { from: t.riderId, to: run.riderId, actor: { id: actor.id, role: actor.role } });
       if (gone) this.tellGone(gone, t);
       await this.logistics.emitTask(t);
     }
@@ -255,7 +258,7 @@ export class RunsService {
     this.assertSender(actor, { fromHubId });
     const tasks = await this.joinable(input?.taskIds, fromHubId, toHubId);
     const run = await this.saveNew({ fromHubId, toHubId, createdById: actor.id });
-    await this.attach(run, tasks);
+    await this.attach(run, tasks, actor);
     this.audit(actor, 'run.created', run, `${run.reference} · ${tasks.length} parcel(s)`);
     return this.push(run);
   }
@@ -269,11 +272,12 @@ export class RunsService {
       const mine = await this.tasks.find({ where: { runId: run.id, id: In(remove) } });
       for (const t of mine) {
         await this.tasks.update({ id: t.id }, { runId: null, riderId: null, status: 'unassigned' });
+        await this.trace?.handover(t, { from: t.riderId, to: null, actor: { id: actor.id, role: actor.role }, reason: 'Removed from run' });
         if (t.riderId) this.tellGone(t.riderId, t);
         await this.logistics.emitTask(t);
       }
     }
-    if (Array.isArray(input?.addTaskIds) && input.addTaskIds.length) await this.attach(run, await this.joinable(input.addTaskIds, run.fromHubId, run.toHubId));
+    if (Array.isArray(input?.addTaskIds) && input.addTaskIds.length) await this.attach(run, await this.joinable(input.addTaskIds, run.fromHubId, run.toHubId), actor);
     this.audit(actor, 'run.updated', run);
     return this.push(run);
   }
@@ -295,6 +299,7 @@ export class RunsService {
     const created = await this.saveNew({ fromHubId: run.fromHubId, toHubId: run.toHubId, createdById: actor.id });
     for (const t of moving) {
       await this.tasks.update({ id: t.id }, { runId: created.id, riderId: null, status: 'unassigned' });
+      await this.trace?.handover(t, { from: t.riderId, to: null, actor: { id: actor.id, role: actor.role }, reason: 'Moved to another run' });
       if (t.riderId) this.tellGone(t.riderId, t);
       await this.logistics.emitTask(t);
     }
@@ -316,6 +321,7 @@ export class RunsService {
     run.riderId = rider.id;
     for (const t of members.filter((x) => (WAITING as readonly string[]).includes(x.status))) {
       await this.tasks.update({ id: t.id }, { riderId: rider.id, status: 'assigned' });
+      await this.trace?.handover(t, { from: t.riderId, to: rider.id, actor: { id: actor.id, role: actor.role } });
       if (t.riderId && t.riderId !== rider.id) this.tellGone(t.riderId, t);
       await this.logistics.emitTask(t);
     }
@@ -353,6 +359,7 @@ export class RunsService {
       if (!claim.affected) continue;
       const saved = (await this.tasks.findOne({ where: { id: t.id } })) as DeliveryTask;
       sent.push(saved);
+      await this.trace?.record({ task: saved, type: 'picked_up', actor: { id: actor.id, role: actor.role } });
       await this.logistics.afterRiderStatus(saved, 'picked_up');
     }
     await this.runs.update({ id: run.id }, { status: 'dispatched', dispatchedAt: now });
@@ -383,9 +390,17 @@ export class RunsService {
     if (run.riderId !== riderId) throw new NotFoundException('Run not found.');
     if (run.status !== 'dispatched') throw new BadRequestException(run.status === 'planned' ? 'This run has not left yet.' : 'This run is already closed.');
     const now = new Date();
+    const waiting = new Set((await this.members(run)).filter((t) => t.status === 'picked_up').map((t) => t.id));
     const moved = await this.tasks.createQueryBuilder().update(DeliveryTask).set({ status: 'in_transit' }).where("runId = :id AND status = 'picked_up'", { id: run.id }).execute();
     if (!run.inTransitAt) await this.runs.update({ id: run.id }, { inTransitAt: now });
-    if (moved.affected) for (const t of await this.members(run)) if (t.status === 'in_transit') await this.logistics.afterRiderStatus(t, 'in_transit');
+    if (moved.affected) {
+      for (const t of await this.members(run)) {
+        if (t.status !== 'in_transit') continue;
+        // One row per parcel that moved now (a parcel the driver tapped on its own was recorded by that tap).
+        if (waiting.has(t.id)) await this.trace?.record({ task: t, type: 'in_transit', actor: { id: riderId, role: 'rider' } });
+        await this.logistics.afterRiderStatus(t, 'in_transit');
+      }
+    }
     return this.push(run);
   }
 
@@ -443,6 +458,7 @@ export class RunsService {
     for (const t of missing) {
       await this.tasks.update({ id: t.id }, { status: 'failed', failureReason: missingReason(run.reference) });
       const saved = (await this.tasks.findOne({ where: { id: t.id } })) as DeliveryTask;
+      await this.trace?.record({ task: saved, type: 'voided', actor: { id: actor.id, role: actor.role }, reason: missingReason(run.reference) });
       await this.logistics.emitTask(saved);
       const exc = await this.exceptions.save(
         this.exceptions.create({

@@ -149,6 +149,16 @@ export class ShiftService {
     return done.affected ? this.publish(rider, now) : this.summary(rider.id, now);
   }
 
+  /**
+   * Where the rider stands right now, as cheaply as possible (no 7-day summary): one read of the open shift, after closing a forgotten
+   * one. Used by `rider:position` on every ping.
+   */
+  async statusOf(riderId: string, now: Date = new Date()): Promise<ShiftStatus> {
+    await this.closeStale(riderId, now);
+    const shift = await this.open(riderId);
+    return !shift ? 'off' : shift.breakStartedAt ? 'break' : 'on';
+  }
+
   // ───────────────────────── staff read ─────────────────────────
 
   /**

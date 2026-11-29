@@ -10,6 +10,7 @@ import { useLocale } from "@/context/locale-context";
 import { useDeskQueue, useWarehouseData } from "@/lib/warehouse";
 import { HubScopeBar } from "@/components/warehouse/hub-scope";
 import { useOpsBase, useOpsPath } from "@/lib/ops-path";
+import { lastSeenText, placeLink } from "@/lib/trace";
 
 export default function WarehouseRidersPage() {
   const { t, locale } = useLocale();
@@ -71,6 +72,11 @@ export default function WarehouseRidersPage() {
         { key: "activeTasks", label: fr ? "Trajets actifs" : "Active legs", render: (row) => (
           <Badge variant={Number(row.activeTasks) > 0 ? "info" : "default"}>{String(row.activeTasks)}</Badge>
         )},
+        { key: "lastPositionAt", label: fr ? "Vu à" : "Last seen", render: (row) => {
+          const link = placeLink(row.lastLat as number | null, row.lastLng as number | null);
+          const text = lastSeenText(row.lastPositionAt as string | null, fr);
+          return link ? <a href={link} target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] hover:underline">{text}</a> : text;
+        }},
         { key: "delivered", label: fr ? "Livrées" : "Delivered" },
         { key: "failed", label: fr ? "Échouées" : "Failed" },
         { key: "actions", label: t("action"), render: (row) => (

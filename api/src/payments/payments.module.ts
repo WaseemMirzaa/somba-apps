@@ -4,6 +4,7 @@ import { ContentModule } from '../content/content.module';
 import { DeliveryTask, Order, Payment } from '../database/entities';
 import { ProductsModule } from '../products/products.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { TraceModule } from '../trace/trace.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { MOBILE_MONEY_PROVIDER, createMobileMoneyProvider } from './mobile-money.provider';
 import { PAWAPAY_CLIENT, PawapayClient, PawapayMobileMoneyProvider, createPawapayClient } from './pawapay.provider';
@@ -18,6 +19,7 @@ import { PaymentsService } from './payments.service';
     NotificationsModule,
     ContentModule,
     ProductsModule,
+    TraceModule,
   ],
   controllers: [PaymentsController],
   providers: [

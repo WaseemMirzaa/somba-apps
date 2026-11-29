@@ -48,6 +48,7 @@ import {
   type StripeWebhookEvent,
 } from './stripe.provider';
 import { PART_DELIVERED, isPartiallyDelivered } from '../common/delivery/split';
+import { TraceService } from '../trace/trace.service';
 import { NOTHING_LEFT_TO_REFUND, recordParkedPayment, recordRefund, refundableUsd, revertRefund } from './refund-ledger';
 
 /** Why a refund is made, when it is not the plain order refund of finance (`orders:refund`). */
@@ -126,6 +127,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     private readonly products: ProductsService,
     @Optional() @Inject(PAWAPAY_CLIENT) private readonly pawapay: PawapayClient | null = null,
     @Optional() @Inject(STRIPE_CLIENT) private readonly stripe: StripeClient | null = null,
+    @Optional() private readonly trace?: TraceService,
   ) {}
 
   onModuleInit() {
@@ -1264,6 +1266,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         task.status = 'failed';
         task.failureReason = 'Refunded';
         await this.deliveries.save(task);
+        await this.trace?.record({ task, type: 'voided', reason: 'Refunded' });
         // Admins, the warehouses at the ends of the leg (not every warehouse) and the rider hear that it was voided.
         this.emitter.toRoles(DESK_ROLES, 'delivery:updated', task);
         for (const hub of new Set([task.hubId, task.fromHubId, task.toHubId])) if (hub) this.emitter.toHub(hub, 'delivery:updated', task);
