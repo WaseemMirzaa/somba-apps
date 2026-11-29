@@ -44,6 +44,21 @@ Applies when the warehouse has `autoAssign` on, is open, and the leg is a `picku
 
 Express (`kind express`), `transfer` / `return_transfer`, `delivery`, `return_to_seller` and `replacement_delivery` always keep `least_busy`.
 
+### 3a. The bag is never overfilled by auto-assignment (R7 / F2)
+
+Bag capacity applies to **every** auto-assigned leg that carries boxes: `return_to_seller`, `replacement_delivery`, `delivery`, `pickup`, `return_pickup`, `express`
+(no kind is exempt), under both rules, on every path: `autoAssign`, `autoAssignWaiting` (the sweep), `markSellerReady`, the return-trip trigger
+(`onRiderFinished`) and sweep (`returnTripSweep`) and `giveSiblings` when the siblings are given automatically. One shared check decides:
+`ReturnTripService.withRoomFor(legs, candidates, ops)` keeps the riders whose bag (`bagLoad` of their open legs plus `legs`, labels counted once) stays within
+capacity. When nobody has room the leg stays **unassigned for the desk**, with no error and no notice. `near_rider` ranks only among riders with room;
+`least_busy` picks the least busy among them.
+
+**Siblings stay together.** The leg and its same-kind sibling legs (same label set) are checked together. If they would overflow a rider's bag the
+rider is not chosen; if no rider can take the whole group none of it is given automatically (the desk gives them). A return trip never adds a pickup whose group would not fit.
+
+**Manual assignment by staff is unchanged**: the assign modal shows the bag and warns, but never blocks, and may take a bag over capacity.
+Old demo riders already over capacity are not rebalanced.
+
 Assignment goes through `giveTo` (+ `giveSiblings` for the same-kind legs of the sibling orders): claimed atomically (`onlyUnassigned`), audited as
 "Auto-assignment", and written to the trace ledger (`TraceService.handover`, actor `system:auto-assign`).
 

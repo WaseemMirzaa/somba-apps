@@ -264,6 +264,15 @@ const allDay = { workStart: '00:00', workEnd: '23:59', workDays: [1, 2, 3, 4, 5,
     const M = await readyPickup();
     await sleep(800);
     ok((await byId(M.order.id, 'pickup')).status === 'unassigned', 'every bag is full: the pickup stays unassigned for the desk');
+    // R7 / F2: the same holds under least_busy (no leg kind is exempt): every bag is full, so the leg waits for the desk; the desk may still overfill by hand.
+    ok((await hub({ autoAssignRule: 'least_busy' })).ok, 'rule switched to least_busy');
+    const M2 = await readyPickup();
+    await sleep(800);
+    await raw(admin.sock, 'warehouseOps:runNow', { only: ['assign'] });
+    ok((await byId(M2.order.id, 'pickup')).status === 'unassigned', 'least_busy with every bag full: the leg stays unassigned for the desk (no error)');
+    const over = await raw(admin.sock, 'logistics:assign', { taskId: (await byId(M2.order.id, 'pickup')).id, riderId: r1.user.id });
+    ok(over.ok && (await bag(r1)).load > 1, 'a person at the desk may still give it (over the bag, warned not blocked)', JSON.stringify([over.error, await bag(r1)]));
+    await hub({ autoAssignRule: 'near_rider' });
     await hub({ bagCapacity: { bicycle: 12 } });
     run = await raw(admin.sock, 'warehouseOps:runNow', { only: ['return_trip', 'assign'] });
     const m = await byId(M.order.id, 'pickup');
