@@ -141,13 +141,26 @@ export class DeliveryService {
     if (status === 'failed') {
       await this.logistics.emitTask(saved);
       if (this.failedHandler) await this.failedHandler(saved, failure ?? '');
+      // The rider may have no customer leg left now: a return trip can start (best effort, never throws).
+      await this.returnTripAfter(riderId, saved);
       return saved;
     }
 
     await this.logistics.afterRiderStatus(saved, status);
+    // Their last customer leg done: ready pickups near them are added to the round (R6 / T3; best effort, never throws).
+    if (status === 'delivered') await this.returnTripAfter(riderId, saved);
     // A parcel of a dispatched transfer run reported on the road: the whole run is on the road.
     if (status === 'in_transit' && saved.runId) await this.runs?.onTaskInTransit(saved);
     return saved;
+  }
+
+  /** A rider finished a customer leg: let the return trip look at it. A best-effort hook that can never block or fail the rider's move. */
+  private async returnTripAfter(riderId: string, task: DeliveryTask): Promise<void> {
+    try {
+      await this.logistics.onRiderFinished?.(riderId, task);
+    } catch {
+      /* never blocks the transition */
+    }
   }
 
   /**

@@ -5,8 +5,12 @@ import { LogisticsService } from './logistics.service';
 /** How often the warehouse job runs (ms). 0 switches it off (tests, or a second instance that should not sweep). */
 const EVERY_MS = () => Number(process.env.WAREHOUSE_OPS_SWEEP_MS ?? 5 * 60_000);
 
-/** The steps of one pass, in order: the aged-parcel alerts, auto-assignment of waiting legs, and planning of waiting (split) orders. */
-export const JOB_STEPS = ['aged', 'assign', 'split'] as const;
+/**
+ * The steps of one pass: the aged-parcel alerts, auto-assignment of waiting legs, planning of waiting (split) orders and (R6 / T3) the
+ * return-trip step. A pass runs `aged`, `return_trip`, `assign`, `split` in that order: the return trip offers ready pickups to the
+ * riders near them first, then `assign` gives whatever is still waiting to the least busy rider.
+ */
+export const JOB_STEPS = ['aged', 'assign', 'split', 'return_trip'] as const;
 export type JobStep = (typeof JOB_STEPS)[number];
 
 /** What one pass did: alert levels raised, legs given to riders, customer legs planned (a partial leg after the split limit, or one a scan-in failed to create). */
@@ -14,6 +18,8 @@ export interface JobResult {
   aged: Awaited<ReturnType<AgedParcelsService['sweep']>>;
   autoAssigned: number;
   split: number;
+  /** Ready pickups added to the round of a rider near them (warehouses on `near_rider`). */
+  returnTrip: number;
 }
 
 /**
@@ -52,9 +58,10 @@ export class WarehouseOpsJob implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const aged = only.includes('aged') ? await this.aged.sweep(now) : { checked: 0, alerted: 0, skipped: 0 };
+      const returnTrip = only.includes('return_trip') ? await this.logistics.returnTripSweep(now) : 0;
       const autoAssigned = only.includes('assign') ? await this.logistics.autoAssignWaiting(now) : 0;
       const split = only.includes('split') ? await this.logistics.planWaiting(now) : 0;
-      return { aged, autoAssigned, split };
+      return { aged, autoAssigned, split, returnTrip };
     } finally {
       this.running = false;
     }

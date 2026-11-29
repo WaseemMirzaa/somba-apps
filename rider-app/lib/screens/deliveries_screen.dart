@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/notification_text.dart' show translateReason;
 import '../l10n/parcel_strings.dart';
+import '../l10n/round_strings.dart';
 import '../l10n/strings.dart';
 import '../services/history_filter.dart';
 import '../services/location_reporter.dart';
@@ -14,6 +15,8 @@ import '../services/parcel_scanner.dart';
 import '../services/parcels.dart';
 import '../services/auth_service.dart' show ApiException;
 import '../services/rider_store.dart';
+import '../services/round.dart';
+import '../services/route_line.dart' show LatLngPair;
 import '../theme/app_theme.dart';
 import '../services/delivery_proof.dart';
 import '../widgets/ui.dart';
@@ -65,9 +68,12 @@ class DeliveriesScreen extends StatefulWidget {
   /// Tests: draw something else than the Google map on the route map screen.
   final RouteMapBuilder? routeMapBuilder;
 
+  /// Tests: where the phone is for "Nearest first" and the round map (default: the shared position, else one GPS read when allowed).
+  final Future<LatLngPair?> Function()? positionOnce;
+
   /// The camera behind the parcel scanner; tests swap in a fake that emits codes.
   final ParcelScanner scanner;
-  const DeliveriesScreen({super.key, this.launcher, this.isIPhone, this.googleInstalled, this.pickDays, this.routeMapBuilder, this.scanner = const CameraParcelScanner()});
+  const DeliveriesScreen({super.key, this.launcher, this.isIPhone, this.googleInstalled, this.pickDays, this.routeMapBuilder, this.positionOnce, this.scanner = const CameraParcelScanner()});
   @override
   State<DeliveriesScreen> createState() => _DeliveriesScreenState();
 }
@@ -83,6 +89,10 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
 
   /// Transfer runs whose parcel list is open.
   final Set<String> _openRuns = {};
+
+  /// "Nearest first": a sort on this phone only (nothing is enforced; the rider chooses any route), and the position it uses.
+  bool _nearest = false;
+  LatLngPair? _here;
 
   @override
   void initState() {
@@ -336,7 +346,20 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
                 : store.finishedRuns;
         // Legs of one box set met at one address are one stop (open legs only; a finished leg stands alone).
         final stops = groupStops(rows);
+        // The Active list is the round: what to pick up, then what to deliver (R6 / T3). "Nearest first" sorts each group by distance
+        // from this phone; nothing is enforced, the rider chooses their own route.
+        final round = _tab == 0 ? roundStops(stops, from: _here, nearestFirst: _nearest) : const <RoundStop>[];
+        final pickUps = inGroup(round, RoundGroup.pickUp);
+        final toDeliver = inGroup(round, RoundGroup.deliver);
         final total = runs.length + stops.length;
+        final rowsOut = <Object>[
+          ...runs,
+          if (_tab == 0) ...[
+            if (pickUps.isNotEmpty) ...[s.roundToPickUp, ...pickUps],
+            if (toDeliver.isNotEmpty) ...[s.roundToDeliver, ...toDeliver],
+          ] else
+            ...stops,
+        ];
         final top = MediaQuery.of(context).padding.top;
         return Column(children: [
           Container(
@@ -356,6 +379,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
             ]),
           ),
           if (_tab == 1 && store.loaded && allDone > 0) _historyBar(s),
+          if (_tab == 0 && store.loaded && stops.isNotEmpty) _roundBar(s),
           Expanded(
             child: RefreshIndicator(
               onRefresh: store.refresh,
@@ -365,15 +389,76 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
                       ? ListView(children: [const SizedBox(height: 90), _empty(s, noMatch: filtering)])
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
-                          itemCount: total,
+                          itemCount: rowsOut.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 12),
-                          itemBuilder: (_, i) => i < runs.length ? _runCard(s, runs[i], alone: total == 1) : _taskCard(s, stops[i - runs.length], alone: total == 1),
+                          itemBuilder: (_, i) {
+                            final row = rowsOut[i];
+                            if (row is String) return _groupHeader(row);
+                            if (row is TransferRun) return _runCard(s, row, alone: total == 1);
+                            if (row is RoundStop) return _taskCard(s, row.stop, alone: total == 1);
+                            return _taskCard(s, row as LegStop, alone: total == 1);
+                          },
                         ),
             ),
           ),
         ]);
       },
     );
+  }
+
+  /// "To pick up" / "To deliver": the heading of a group of the round.
+  Widget _groupHeader(String label) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(label, key: ValueKey('round-group-$label'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.muted, letterSpacing: 0.2)),
+      );
+
+  /// The bag ("7/12"), the optional nearest-first sort and the round map, above the Active list.
+  Widget _roundBar(Strings s) {
+    final bag = store.bag;
+    final full = bagIsFull(bag.load, bag.capacity);
+    final canMap = MapsConfig.enabled && groupStops(store.active).any((st) => navTargetFor(st.first)?.pin != null);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (bag.capacity != null)
+          Pill(s.roundBag(bag.load, bag.capacity!), key: const ValueKey('bag-pill'), color: (full ? AppColors.danger : AppColors.primary).withValues(alpha: 0.12), textColor: full ? AppColors.danger : AppColors.primary),
+        if (full) Pill(s.roundBagFull, key: const ValueKey('bag-full'), color: AppColors.danger.withValues(alpha: 0.12), textColor: AppColors.danger),
+        FilterChip(
+          key: const ValueKey('nearest-first'),
+          label: Text(s.roundNearestFirst),
+          selected: _nearest,
+          onSelected: (on) => unawaited(_setNearest(on)),
+        ),
+        if (canMap) OutlinedButton(key: const ValueKey('round-map'), onPressed: _openRoundMap, child: ButtonLabel(s.roundMap)),
+      ]),
+    );
+  }
+
+  /// Turn "Nearest first" on (it needs where the phone is: the shared position, else one GPS read when location is already
+  /// allowed; the phone's prompt is never raised here) or off.
+  Future<void> _setNearest(bool on) async {
+    if (!on) {
+      setState(() => _nearest = false);
+      return;
+    }
+    final shared = store.location.last.value;
+    final fix = shared != null ? (lat: shared.latitude, lng: shared.longitude) : await (widget.positionOnce ?? readDeviceFixOnce)();
+    if (!mounted) return;
+    if (fix == null) {
+      showSnack(context, Strings.of(context).roundNoPosition);
+      return;
+    }
+    setState(() {
+      _here = fix;
+      _nearest = true;
+    });
+  }
+
+  /// Every open stop of the round on one map (the rider chooses the order).
+  void _openRoundMap() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RoundMapScreen(launcher: widget.launcher, isIPhone: widget.isIPhone, googleInstalled: widget.googleInstalled, mapBuilder: widget.routeMapBuilder, positionOnce: widget.positionOnce),
+    ));
   }
 
   Widget _status(Strings s) {

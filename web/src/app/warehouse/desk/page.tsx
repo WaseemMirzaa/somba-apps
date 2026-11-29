@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { LegCard } from "@/components/warehouse/leg-card";
+import { SuggestedPickups } from "@/components/warehouse/suggested-pickups";
 import { HubScopeBar } from "@/components/warehouse/hub-scope";
 import { ScanInput } from "@/components/warehouse/scan-input";
 import { OpsError, OpsLoading } from "@/components/warehouse/ops-state";
@@ -169,6 +170,8 @@ function DeskContent() {
           );
         })}
       </div>
+
+      {activeTab.id === "pickup" && <SuggestedPickups compact />}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative">

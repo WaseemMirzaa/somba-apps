@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 import { useHubScope } from "@/lib/warehouse";
 import { errorMessage, shortDate } from "@/lib/warehouse-live";
 import { saveHubOpsSettings, useHubOpsSettings } from "@/lib/warehouse-ops";
-import { COMMON_TIMEZONES, WEEKDAYS, formProblem, formToPatch, settingsToForm, type HubOpsForm } from "@/lib/warehouse-ops-format";
+import { AUTO_ASSIGN_RULES, BAG_VEHICLES, COMMON_TIMEZONES, WEEKDAYS, formProblem, formToPatch, settingsToForm, type AutoAssignRule, type HubOpsForm } from "@/lib/warehouse-ops-format";
+import { kmText } from "@/lib/return-trip";
 
 /**
  * How this warehouse runs its floor: working hours, batch size, auto-assignment and the aged-parcel ages. The manager of the
@@ -30,7 +31,7 @@ export function HubOpsSettingsCard() {
   const [problem, setProblem] = useState<string | null>(null);
 
   // Follow the server: a first load, a save, or another manager's change replaces the form.
-  const key = s ? JSON.stringify([s.hubId, s.updatedAt, s.workStart, s.workEnd, s.workDays, s.timezone, s.batchSize, s.autoAssign, s.agedLevels, s.deliveryTargetHours]) : "";
+  const key = s ? JSON.stringify([s.hubId, s.updatedAt, s.workStart, s.workEnd, s.workDays, s.timezone, s.batchSize, s.autoAssign, s.agedLevels, s.deliveryTargetHours, s.autoAssignRule, s.returnTripRadiusKm, s.bagCapacity]) : "";
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (s) setForm(settingsToForm(s));
@@ -77,6 +78,10 @@ export function HubOpsSettingsCard() {
     }
   }
 
+  const ruleName = (rule: AutoAssignRule | undefined, french: boolean) => {
+    const r = AUTO_ASSIGN_RULES.find((x) => x.id === rule) ?? AUTO_ASSIGN_RULES[0];
+    return french ? r.fr : r.en;
+  };
   const dayName = (id: number) => WEEKDAYS.find((d) => d.id === id)?.[fr ? "fr" : "en"] ?? String(id);
 
   return (
@@ -106,6 +111,9 @@ export function HubOpsSettingsCard() {
                 { label: fr ? "Jours" : "Days", value: s.workDays.map(dayName).join(", ") },
                 { label: fr ? "Taille maximale d'un lot" : "Largest batch", value: s.batchSize },
                 { label: fr ? "Attribution automatique" : "Auto-assignment", value: <Badge variant={s.autoAssign ? "success" : "default"}>{s.autoAssign ? (fr ? "Activée" : "On") : (fr ? "Désactivée" : "Off")}</Badge> },
+                { label: fr ? "Règle d'attribution" : "Assignment rule", value: ruleName(s.autoAssignRule, fr) },
+                { label: fr ? "Rayon des retours" : "Return-trip radius", value: kmText(s.returnTripRadiusKm ?? 3, fr) },
+                { label: fr ? "Capacité du sac (colis)" : "Bag capacity (parcels)", value: BAG_VEHICLES.map((v) => `${fr ? v.fr : v.en} ${s.bagCapacity?.[v.id] ?? v.fallback}`).join(" · "), full: true },
                 { label: fr ? "Alertes colis anciens (h)" : "Aged-parcel alerts (h)", value: s.agedLevels.join(" / ") },
                 { label: fr ? "Objectif de livraison" : "Delivery-time target", value: `${s.deliveryTargetHours} h` },
               ]}
@@ -162,17 +170,58 @@ export function HubOpsSettingsCard() {
                   <span className="font-medium">{fr ? "Attribution automatique" : "Auto-assignment"}</span>
                   <span className="mt-0.5 block text-xs text-slate-500">
                     {fr
-                      ? "Pendant les heures de travail, chaque nouvelle tâche est confiée au livreur actif le moins occupé de l'entrepôt. Les livreurs n'acceptent ni ne refusent : la tâche arrive directement dans leur liste."
-                      : "During working hours, each new task goes to the least busy active rider of the warehouse. Riders do not accept or refuse: the task lands straight in their list."}
+                      ? "Pendant les heures de travail, chaque nouvelle tâche est confiée à un livreur actif de l'entrepôt selon la règle ci-dessous. Les livreurs n'acceptent ni ne refusent : la tâche arrive directement dans leur liste."
+                      : "During working hours, each new task goes to an active rider of the warehouse by the rule below. Riders do not accept or refuse: the task lands straight in their list."}
                   </span>
                 </span>
               </label>
               <label className="block text-xs font-medium text-slate-600 sm:max-w-xs">
                 {fr ? "Règle" : "Rule"}
-                <select className="input-premium mt-1 w-full px-3 py-2 text-sm" value="least_busy" disabled aria-label={fr ? "Règle d'attribution" : "Assignment rule"}>
-                  <option value="least_busy">{fr ? "Livreur le moins occupé" : "Least busy rider"}</option>
+                <select
+                  className="input-premium mt-1 w-full px-3 py-2 text-sm"
+                  value={form.autoAssignRule}
+                  onChange={(e) => setForm({ ...form, autoAssignRule: e.target.value as AutoAssignRule })}
+                  aria-label={fr ? "Règle d'attribution" : "Assignment rule"}
+                >
+                  {AUTO_ASSIGN_RULES.map((r) => <option key={r.id} value={r.id}>{fr ? r.fr : r.en}</option>)}
                 </select>
               </label>
+              <p className="text-xs text-slate-500" data-testid="rule-help">
+                {(() => {
+                  const r = AUTO_ASSIGN_RULES.find((x) => x.id === form.autoAssignRule);
+                  return r ? (fr ? r.helpFr : r.helpEn) : "";
+                })()}
+              </p>
+            </fieldset>
+
+            <fieldset className="space-y-3">
+              <legend className="mb-1 text-sm font-semibold text-slate-800">{fr ? "Retours de tournée" : "Return trips"}</legend>
+              <p className="text-xs text-slate-500">
+                {fr
+                  ? "Après sa dernière livraison, un livreur peut récupérer des colis prêts chez des vendeurs proches au lieu de rentrer à vide. L'entrepôt décide toujours : avec « Livreur le plus proche » ils sont ajoutés automatiquement à sa tournée, sinon ils apparaissent comme enlèvements suggérés. Le livreur choisit son itinéraire."
+                  : "After their last delivery a rider can collect ready parcels from nearby sellers instead of riding back empty. The warehouse still decides: with \"Nearest rider\" they are added to the round automatically, otherwise they show as suggested pickups. The rider chooses the route."}
+              </p>
+              <label className="block text-xs font-medium text-slate-600 sm:max-w-xs">
+                {fr ? "Rayon (km) autour du livreur" : "Radius (km) around the rider"}
+                <input inputMode="decimal" className="input-premium mt-1 w-full px-3 py-2 text-sm" value={form.returnTripRadiusKm} onChange={(e) => setForm({ ...form, returnTripRadiusKm: e.target.value })} />
+              </label>
+              <div>
+                <p className="text-xs font-medium text-slate-600">{fr ? "Capacité du sac (colis) selon le véhicule" : "Bag capacity (parcels) by vehicle"}</p>
+                <div className="mt-1 grid gap-3 sm:grid-cols-4">
+                  {BAG_VEHICLES.map((v) => (
+                    <label key={v.id} className="text-xs font-medium text-slate-600">
+                      {fr ? v.fr : v.en}
+                      <input
+                        inputMode="numeric"
+                        className="input-premium mt-1 w-full px-3 py-2 text-sm"
+                        value={form.bagCapacity[v.id] ?? ""}
+                        onChange={(e) => setForm({ ...form, bagCapacity: { ...form.bagCapacity, [v.id]: e.target.value } })}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">{fr ? "Un livreur sans véhicule enregistré porte 12 colis." : "A rider with no vehicle on record carries 12 parcels."}</p>
+              </div>
             </fieldset>
 
             <fieldset>

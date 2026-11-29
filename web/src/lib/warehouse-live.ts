@@ -1,6 +1,7 @@
 "use client";
 
 import type { TextI18n } from "@/lib/text-i18n";
+import type { RiderTripFacts } from "@/lib/return-trip";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRealtime } from "@/context/realtime-context";
 import { socketClient } from "@/lib/realtime/socket-client";
@@ -124,7 +125,7 @@ export function formatMinutes(min: number | null | undefined, fr: boolean): stri
 
 // ───────────────────────── server row shapes ─────────────────────────
 
-export interface WarehouseRider {
+export interface WarehouseRider extends RiderTripFacts {
   id: string;
   name: string;
   phone: string | null;

@@ -3,7 +3,37 @@
  * as is. The server validates everything again: these only give the manager quick feedback and shape what is sent.
  */
 
-export type AutoAssignRule = "least_busy";
+/** The vehicle types a bag size is set for, with the server's defaults (boxes). A warehouse overrides them in its settings. */
+export const BAG_VEHICLES: { id: string; en: string; fr: string; fallback: number }[] = [
+  { id: "bicycle", en: "Bicycle", fr: "Vélo", fallback: 12 },
+  { id: "scooter", en: "Scooter", fr: "Scooter", fallback: 12 },
+  { id: "motorbike", en: "Motorbike", fr: "Moto", fallback: 12 },
+  { id: "car", en: "Car", fr: "Voiture", fallback: 40 },
+  { id: "van", en: "Van", fr: "Camionnette", fallback: 200 },
+  { id: "truck", en: "Truck", fr: "Camion", fallback: 200 },
+  { id: "other", en: "Other vehicle", fr: "Autre véhicule", fallback: 12 },
+];
+
+export const DEFAULT_BAG_CAPACITY: Record<string, number> = Object.fromEntries(BAG_VEHICLES.map((v) => [v.id, v.fallback]));
+
+
+export type AutoAssignRule = "least_busy" | "near_rider";
+export const AUTO_ASSIGN_RULES: { id: AutoAssignRule; en: string; fr: string; helpEn: string; helpFr: string }[] = [
+  {
+    id: "least_busy",
+    en: "Least busy rider",
+    fr: "Livreur le moins occupé",
+    helpEn: "Each new task goes to the active rider of the warehouse with the fewest open tasks.",
+    helpFr: "Chaque nouvelle tâche est confiée au livreur actif de l'entrepôt qui a le moins de tâches ouvertes.",
+  },
+  {
+    id: "near_rider",
+    en: "Nearest rider",
+    fr: "Livreur le plus proche",
+    helpEn: "A seller pickup waits until the seller marks it ready, then goes to the rider on shift nearest to the seller (within the radius, with room in their bag). Everything else still goes to the least busy rider.",
+    helpFr: "Un enlèvement chez un vendeur attend que le vendeur le marque prêt, puis va au livreur en service le plus proche du vendeur (dans le rayon, avec de la place dans son sac). Le reste va toujours au livreur le moins occupé.",
+  },
+];
 
 /** The settings as `hubSettings:get` returns them. */
 export interface HubOpsSettings {
@@ -18,6 +48,10 @@ export interface HubOpsSettings {
   autoAssignRule: AutoAssignRule;
   agedLevels: [number, number, number];
   deliveryTargetHours: number;
+  /** Return trips: how near a ready pickup must be to a rider, in km (0.5 to 50). */
+  returnTripRadiusKm?: number;
+  /** The boxes a rider's bag holds, by vehicle type. */
+  bagCapacity?: Record<string, number>;
   isDefault: boolean;
   openNow: boolean;
   updatedAt: string | null;
@@ -33,9 +67,15 @@ export interface HubOpsForm {
   timezone: string;
   batchSize: string;
   autoAssign: boolean;
+  autoAssignRule: AutoAssignRule;
   agedLevels: [string, string, string];
   deliveryTargetHours: string;
+  returnTripRadiusKm: string;
+  bagCapacity: Record<string, string>;
 }
+
+/** The fields the form reads from the settings (an older server may not send the return-trip ones). */
+type FormSource = Pick<HubOpsSettings, "workStart" | "workEnd" | "workDays" | "timezone" | "batchSize" | "autoAssign" | "agedLevels" | "deliveryTargetHours"> & Partial<Pick<HubOpsSettings, "autoAssignRule" | "returnTripRadiusKm" | "bagCapacity">>;
 
 export const WEEKDAYS: { id: number; en: string; fr: string }[] = [
   { id: 1, en: "Mon", fr: "Lun" },
@@ -49,8 +89,11 @@ export const WEEKDAYS: { id: number; en: string; fr: string }[] = [
 
 export const COMMON_TIMEZONES = ["Africa/Kinshasa", "Africa/Lubumbashi", "Africa/Brazzaville", "Africa/Nairobi", "Europe/Paris", "UTC"];
 
-export function settingsToForm(s: Pick<HubOpsSettings, "workStart" | "workEnd" | "workDays" | "timezone" | "batchSize" | "autoAssign" | "agedLevels" | "deliveryTargetHours">): HubOpsForm {
+export function settingsToForm(s: FormSource): HubOpsForm {
   return {
+    autoAssignRule: s.autoAssignRule ?? "least_busy",
+    returnTripRadiusKm: String(s.returnTripRadiusKm ?? 3),
+    bagCapacity: Object.fromEntries(BAG_VEHICLES.map((v) => [v.id, String(s.bagCapacity?.[v.id] ?? DEFAULT_BAG_CAPACITY[v.id])])),
     workStart: s.workStart,
     workEnd: s.workEnd,
     workDays: [...s.workDays],
@@ -79,11 +122,17 @@ export function formProblem(f: HubOpsForm, fr: boolean): string | null {
   if (!(ages[0] < ages[1] && ages[1] < ages[2])) return fr ? "Les seuils doivent augmenter : niveau 1 < niveau 2 < niveau 3." : "The alert ages must increase: level 1 < level 2 < level 3.";
   const target = Number(f.deliveryTargetHours.trim().replace(",", "."));
   if (!f.deliveryTargetHours.trim() || !Number.isFinite(target) || target < 1 || target > 240) return fr ? "L'objectif de livraison doit être entre 1 et 240 heures." : "The delivery-time target must be between 1 and 240 hours.";
+  const radius = Number(f.returnTripRadiusKm.trim().replace(",", "."));
+  if (!f.returnTripRadiusKm.trim() || !Number.isFinite(radius) || radius < 0.5 || radius > 50) return fr ? "Le rayon des retours doit être entre 0,5 et 50 km." : "The return-trip radius must be between 0.5 and 50 km.";
+  for (const v of BAG_VEHICLES) {
+    const n = whole(f.bagCapacity[v.id] ?? "");
+    if (!(n >= 1 && n <= 1000)) return fr ? `La capacité du sac (${v.fr.toLowerCase()}) doit être un nombre entier de colis entre 1 et 1000.` : `Bag capacity (${v.en.toLowerCase()}) must be a whole number of parcels between 1 and 1000.`;
+  }
   return null;
 }
 
 /** What is sent to `hubSettings:update`: only the fields that changed (so saving one thing never overwrites another manager's edit). */
-export function formToPatch(f: HubOpsForm, current: Pick<HubOpsSettings, "workStart" | "workEnd" | "workDays" | "timezone" | "batchSize" | "autoAssign" | "agedLevels" | "deliveryTargetHours">): Record<string, unknown> {
+export function formToPatch(f: HubOpsForm, current: FormSource): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   if (f.workStart !== current.workStart) patch.workStart = f.workStart;
   if (f.workEnd !== current.workEnd) patch.workEnd = f.workEnd;
@@ -96,6 +145,16 @@ export function formToPatch(f: HubOpsForm, current: Pick<HubOpsSettings, "workSt
   if (ages.join(",") !== current.agedLevels.join(",")) patch.agedLevels = ages;
   const target = Number(f.deliveryTargetHours.trim().replace(",", "."));
   if (target !== current.deliveryTargetHours) patch.deliveryTargetHours = target;
+  if (f.autoAssignRule !== (current.autoAssignRule ?? "least_busy")) patch.autoAssignRule = f.autoAssignRule;
+  const radius = Number(f.returnTripRadiusKm.trim().replace(",", "."));
+  if (radius !== (current.returnTripRadiusKm ?? 3)) patch.returnTripRadiusKm = radius;
+  // Only the vehicle types whose size changed go to the server (it merges them onto what is saved).
+  const bags: Record<string, number> = {};
+  for (const v of BAG_VEHICLES) {
+    const n = whole(f.bagCapacity[v.id] ?? "");
+    if (n !== (current.bagCapacity?.[v.id] ?? DEFAULT_BAG_CAPACITY[v.id])) bags[v.id] = n;
+  }
+  if (Object.keys(bags).length) patch.bagCapacity = bags;
   return patch;
 }
 

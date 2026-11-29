@@ -269,6 +269,7 @@ const TITLES: Record<string, string> = {
   // The three-leg journey (pickup -> transfer -> delivery) and its warehouse desk
   'Task to assign': 'Tâche à confier à un livreur',
   'New task assigned to you': 'Nouvelle tâche qui vous est assignée',
+  'Pickups near you': 'Enlèvements près de vous',
   'Pickup scheduled': 'Enlèvement programmé',
   'Package at the warehouse': 'Colis à l’entrepôt',
   'Package collected': 'Colis récupéré',
@@ -439,6 +440,8 @@ const BODIES: Rule[] = [
   // The journey: tasks for the warehouse desk and the riders, notices for sellers, routing alerts for admins
   [/^(\S+): ([a-z ]+) now carries more parcels\.$/, (m) => `${m[1]} : tâche « ${legFr(m[2])} » mise à jour, d’autres colis s’y ajoutent.`],
   [/^(\S+): ([a-z ]+) needs a rider\.$/, (m) => `${m[1]} : tâche « ${legFr(m[2])} » à confier à un livreur.`],
+  [/^1 pickup near you was added to your round$/, () => '1 enlèvement près de vous a été ajouté à votre tournée'],
+  [/^(\d+) pickups near you were added to your round$/, (m) => `${m[1]} enlèvements près de vous ont été ajoutés à votre tournée`],
   [/^(\S+): ([a-z ]+) is now in your tasks\.$/, (m) => `${m[1]} : tâche « ${legFr(m[2])} » ajoutée à vos tâches.`],
   [/^(\S+): ([a-z ]+) has been open for (\d+) hours and needs a decision\.$/, (m) => `${m[1]} : tâche « ${legFr(m[2])} » ouverte depuis ${m[3]} heures, une décision est nécessaire.`],
   [/^(\S+): ([a-z ]+) has been open for (\d+) hours\.$/, (m) => `${m[1]} : tâche « ${legFr(m[2])} » ouverte depuis ${m[3]} heures.`],

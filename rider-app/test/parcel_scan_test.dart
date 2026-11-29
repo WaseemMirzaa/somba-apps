@@ -253,6 +253,9 @@ void main() {
   group('scanner', () {
     Future<FakeParcelScanner> open(WidgetTester t, {String lang = 'en', double scale = 1, List<Map<String, dynamic>>? tasks}) async {
       final scanner = await show(t, tasks ?? [_task('pickup', 'assigned')], lang: lang, scale: scale);
+      // The round bar (bag, nearest first) sits above the list: at 200% French text the button can start below the fold.
+      await t.dragUntilVisible(find.byKey(const ValueKey('scan-parcels-t1')), find.byType(ListView).first, const Offset(0, -150));
+      await t.pump(const Duration(milliseconds: 300));
       await t.tap(find.byKey(const ValueKey('scan-parcels-t1')));
       await settle(t);
       return scanner;

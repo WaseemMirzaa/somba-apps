@@ -362,6 +362,8 @@ export const ERROR_FR_EXACT: Record<string, string> = {
   'Only managers can see the staff list.': 'Seuls les responsables peuvent voir la liste du personnel.',
   'Only managers can see this.': 'Seuls les responsables peuvent voir ceci.',
   'only must list steps from: \'aged\', \'assign\', \'split\'.': 'Le paramètre « only » doit lister des étapes parmi : « aged », « assign », « split ».',
+  'Bag capacity must give a number of parcels per vehicle type.': 'La capacité du sac doit indiquer un nombre de colis par type de véhicule.',
+  'only must list steps from: \'aged\', \'assign\', \'split\', \'return_trip\'.': 'Le paramètre « only » doit lister des étapes parmi : « aged », « assign », « split », « return_trip ».',
   'Only parcels waiting at this warehouse can join this run.': 'Seuls les colis qui attendent dans cet entrepôt peuvent rejoindre cette tournée.',
   'Only supervisors and managers can assign riders.': 'Seuls les superviseurs et les responsables peuvent assigner des livreurs.',
   'Only supervisors and managers can return a parcel to its seller.': 'Seuls les superviseurs et les responsables peuvent renvoyer un colis à son vendeur.',

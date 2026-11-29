@@ -30,7 +30,7 @@ if [ ${#SUITES[@]} -eq 0 ]; then
   SUITES=(socket account authz flows race-smoke warehouse-stock-smoke coverage-smoke warehouse-routing-smoke
           warehouse-areas-smoke rider-account-smoke i18n-smoke commerce-smoke seller-platform-smoke
           warehouse-ops-smoke wallet-switch-smoke delivery-split-smoke delivery-express-smoke gap-features-smoke kyc-smoke multi-seller-smoke p0-fixes-smoke
-          rider-compliance-smoke rider-trace-smoke statements-smoke after-sale-smoke r2f-smoke staff-2fa-fraud-smoke)
+          rider-compliance-smoke rider-trace-smoke return-trip-smoke statements-smoke after-sale-smoke r2f-smoke staff-2fa-fraud-smoke)
 fi
 
 : > "$OUT/summary.txt"

@@ -32,9 +32,17 @@ export class HubOpsSettings {
   @Column({ type: 'boolean', default: false })
   autoAssign: boolean;
 
-  /** `least_busy`: the active rider of the warehouse with the fewest open tasks. */
+  /** `least_busy`: the active rider of the warehouse with the fewest open tasks. `near_rider`: the clocked-in rider nearest to a ready pickup (R6 / T3). */
   @Column({ type: 'varchar', length: 20, default: 'least_busy' })
   autoAssignRule: string;
+
+  /** Return trip (R6 / T3): a ready pickup this near (km) to a rider's position or last stop is offered to / added to their round. */
+  @Column({ type: 'double', default: 3 })
+  returnTripRadiusKm: number;
+
+  /** JSON `{ bicycle: 12, ... }`: the boxes a rider's bag holds, by vehicle type. Null = the defaults (`logistics/return-trip-rules.ts`). */
+  @Column({ type: 'text', nullable: true })
+  bagCapacity: string | null;
 
   /** Hours an open parcel may wait before alert level 1, 2 and 3 (3 is the last: it escalates to the manager and admins). */
   @Column({ type: 'int', default: 24 })

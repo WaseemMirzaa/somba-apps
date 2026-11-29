@@ -8,6 +8,8 @@ import { errorMessage, useOpsQuery, type WarehouseRider } from "@/lib/warehouse-
 import { useHubs } from "@/lib/logistics";
 import { useHubScope } from "@/lib/warehouse";
 import { matchesSearch } from "@/lib/i18n-fields";
+import { Badge } from "@/components/ui/badge";
+import { bagState, bagText, distanceFromText, hasDistances, kmText, seenText, shiftText, sortNearest } from "@/lib/return-trip";
 
 type AssignRiderModalProps = {
   open: boolean;
@@ -54,11 +56,15 @@ function AssignRiderModalBody({
   const [confirmStep, setConfirmStep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server tells how far each rider is from where the task is collected (a pickup's seller, a return's customer): nearest first
+  // helps the desk choose; "by name" puts the list back as the server sent it. Nothing is enforced either way.
+  const [byName, setByName] = useState(false);
+  const withDistance = hasDistances(ridersQ.data);
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return ridersQ.data;
-    return ridersQ.data.filter((r) => matchesSearch(query, [r.name, r.phone]));
-  }, [query, ridersQ.data]);
+    const found = query.trim() ? ridersQ.data.filter((r) => matchesSearch(query, [r.name, r.phone])) : ridersQ.data;
+    return withDistance && !byName ? sortNearest(found) : found;
+  }, [query, ridersQ.data, withDistance, byName]);
 
   const activeRider = ridersQ.data.find((r) => r.id === pickedId) ?? null;
 
@@ -99,6 +105,14 @@ function AssignRiderModalBody({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              {withDistance && (
+                <div className="mb-3 flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>{fr ? "Distance jusqu'au lieu de collecte de ce trajet" : "Distance to where this leg is collected"}</span>
+                  <button type="button" onClick={() => setByName((v) => !v)} aria-pressed={!byName} className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50">
+                    {byName ? (fr ? "Tri : ordre de la liste" : "Sorted: list order") : (fr ? "Tri : les plus proches d'abord" : "Sorted: nearest first")}
+                  </button>
+                </div>
+              )}
               {error && (
                 <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
               )}
@@ -137,6 +151,16 @@ function AssignRiderModalBody({
                               {rider.phone ?? "—"}
                               {rider.hubId && hubById.get(rider.hubId) ? ` · ${hubById.get(rider.hubId)?.name}` : ""}
                             </p>
+                            {rider.shift !== undefined && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="rider-trip-facts">
+                                <Badge variant={rider.shift === "on" ? "success" : rider.shift === "break" ? "warning" : "default"}>{shiftText(rider.shift, fr)}</Badge>
+                                <Badge variant={bagState(rider.bagLoad, rider.bagCapacity) === "full" ? "danger" : bagState(rider.bagLoad, rider.bagCapacity) === "tight" ? "warning" : "default"}>
+                                  {fr ? "Sac" : "Bag"} {bagText(rider)}
+                                </Badge>
+                                {rider.distanceKm != null && <Badge variant="info">{kmText(rider.distanceKm, fr)}</Badge>}
+                                <span className="text-[11px] text-slate-500">{fr ? "Vu" : "Seen"} {seenText(rider.lastSeenSeconds, fr)}</span>
+                              </div>
+                            )}
                           </div>
                           <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
                             {rider.activeTasks} {fr ? "actives" : "active"}
@@ -181,7 +205,27 @@ function AssignRiderModalBody({
               <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm text-slate-700">
                 <p><span className="text-slate-500">{fr ? "Téléphone :" : "Phone:"}</span> {activeRider.phone ?? "—"}</p>
                 <p className="mt-1"><span className="text-slate-500">{fr ? "Livraisons actives :" : "Active deliveries:"}</span> {activeRider.activeTasks}</p>
+                {activeRider.shift !== undefined && (
+                  <>
+                    <p className="mt-1"><span className="text-slate-500">{fr ? "Service :" : "Shift:"}</span> {shiftText(activeRider.shift, fr)}</p>
+                    <p className="mt-1"><span className="text-slate-500">{fr ? "Sac :" : "Bag:"}</span> {bagText(activeRider)}</p>
+                    {activeRider.distanceKm != null && (
+                      <p className="mt-1">
+                        <span className="text-slate-500">{fr ? "Distance :" : "Distance:"}</span> {kmText(activeRider.distanceKm, fr)} {distanceFromText(activeRider.distanceFrom, fr)}
+                      </p>
+                    )}
+                    <p className="mt-1"><span className="text-slate-500">{fr ? "Vu :" : "Last seen:"}</span> {seenText(activeRider.lastSeenSeconds, fr)}</p>
+                  </>
+                )}
               </div>
+            )}
+            {activeRider && (activeRider.shift === "off" || activeRider.shift === "break" || bagState(activeRider.bagLoad, activeRider.bagCapacity) === "full") && (
+              <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {[
+                  activeRider.shift === "off" ? (fr ? "Ce livreur n'est pas en service." : "This rider is not on shift.") : activeRider.shift === "break" ? (fr ? "Ce livreur est en pause." : "This rider is on a break.") : "",
+                  bagState(activeRider.bagLoad, activeRider.bagCapacity) === "full" ? (fr ? `Son sac est plein (${bagText(activeRider)}).` : `Their bag is full (${bagText(activeRider)}).`) : "",
+                ].filter(Boolean).join(" ")}
+              </p>
             )}
             <div className="mt-6 flex gap-3">
               <button

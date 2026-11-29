@@ -12,6 +12,7 @@ import 'trace_store.dart';
 import 'parcels.dart';
 import 'push_service.dart';
 import 'rider_focus.dart';
+import 'round.dart' as round;
 import 'socket_service.dart';
 import 'shift_models.dart' show ShiftStatus;
 import 'shift_store.dart';
@@ -62,6 +63,10 @@ class RiderStore extends ChangeNotifier {
 
   /// Home warehouse (null until loaded, or for an older server).
   RiderAssignment? assignment;
+
+  /// The rider's bag: boxes in their open legs (live, from the queue) and what the vehicle holds (from `rider:assignment`; null on an
+  /// older server or before it was read).
+  ({int load, int? capacity}) get bag => (load: round.bagLoad(myTasks), capacity: assignment?.bagCapacity);
 
   /// A tapped notification asks the app to show a tab and task; the shell and Deliveries follow it, then clear it.
   final ValueNotifier<RiderFocus?> focus = ValueNotifier(null);

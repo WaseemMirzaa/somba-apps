@@ -11,6 +11,8 @@ import { useDeskQueue, useWarehouseData } from "@/lib/warehouse";
 import { HubScopeBar } from "@/components/warehouse/hub-scope";
 import { useOpsBase, useOpsPath } from "@/lib/ops-path";
 import { lastSeenText, placeLink } from "@/lib/trace";
+import { SuggestedPickups } from "@/components/warehouse/suggested-pickups";
+import { bagState, bagText, shiftText } from "@/lib/return-trip";
 
 export default function WarehouseRidersPage() {
   const { t, locale } = useLocale();
@@ -52,6 +54,7 @@ export default function WarehouseRidersPage() {
       filters={
         <div className="space-y-3">
           <HubScopeBar />
+          <SuggestedPickups />
           {ridersError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{ridersError}</p>}
           <ListFilters
             values={filters}
@@ -71,6 +74,14 @@ export default function WarehouseRidersPage() {
         ) : "—" },
         { key: "activeTasks", label: fr ? "Trajets actifs" : "Active legs", render: (row) => (
           <Badge variant={Number(row.activeTasks) > 0 ? "info" : "default"}>{String(row.activeTasks)}</Badge>
+        )},
+        { key: "shift", label: fr ? "Service" : "Shift", render: (row) => row.shift === undefined ? "—" : (
+          <Badge variant={row.shift === "on" ? "success" : row.shift === "break" ? "warning" : "default"}>{shiftText(row.shift as "on" | "break" | "off", fr)}</Badge>
+        )},
+        { key: "bag", label: fr ? "Sac" : "Bag", render: (row) => (
+          <Badge variant={bagState(row.bagLoad as number | undefined, row.bagCapacity as number | undefined) === "full" ? "danger" : bagState(row.bagLoad as number | undefined, row.bagCapacity as number | undefined) === "tight" ? "warning" : "default"}>
+            {bagText(row as { bag?: string; bagLoad?: number; bagCapacity?: number })}
+          </Badge>
         )},
         { key: "lastPositionAt", label: fr ? "Vu à" : "Last seen", render: (row) => {
           const link = placeLink(row.lastLat as number | null, row.lastLng as number | null);

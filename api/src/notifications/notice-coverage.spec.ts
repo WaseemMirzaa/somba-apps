@@ -43,6 +43,11 @@ const BODY_CASES: Record<string, [sample: string, french: string][]> = {
   '{} was reactivated after a fraud alert.': [['Awa Diallo was reactivated after a fraud alert.', 'Awa Diallo a été réactivé après une alerte de fraude.']],
   'Your account is suspended. Contact support for help.': [['Your account is suspended. Contact support for help.', 'Votre compte est suspendu. Contactez le support pour obtenir de l’aide.']],
   'Your account is active again.': [['Your account is active again.', 'Votre compte est de nouveau actif.']],
+  // Return trips (R6 / T3): pickups added to a rider's round
+  '1 pickup near you was added to your round': [['1 pickup near you was added to your round', '1 enlèvement près de vous a été ajouté à votre tournée']],
+  '{} pickups near you were added to your round': [
+    ['2 pickups near you were added to your round', '2 enlèvements près de vous ont été ajoutés à votre tournée'],
+  ],
   // Orders and deliveries
   'We received {}. You\'ll get updates here in real time.': [
     ["We received KOM-1001. You'll get updates here in real time.", 'Nous avons reçu KOM-1001. Vous recevrez les mises à jour ici en temps réel.'],

@@ -79,7 +79,7 @@ class NotificationDto {
 /// Where the rider works (`rider:assignment` -> `{hub}`): the home warehouse, whose staff assign the rider's tasks.
 /// Older payloads also carried zones; those keys are ignored.
 class RiderAssignment {
-  const RiderAssignment({this.hubId, this.hubName, this.hubCity, this.hubAddress, this.hubAreaId, this.coverage});
+  const RiderAssignment({this.hubId, this.hubName, this.hubCity, this.hubAddress, this.hubAreaId, this.coverage, this.bagCapacity, this.bagLoad});
 
   final String? hubId;
   final String? hubName;
@@ -99,11 +99,17 @@ class RiderAssignment {
 
   bool get hasHub => hubName != null;
 
+  /// What the rider's bag holds (`bag.capacity`, from their vehicle and the warehouse's settings) and what it held when the server
+  /// answered (`bag.load`). Null on an older server. The app keeps the load live from the queue (see `bagLoad` in round.dart).
+  final int? bagCapacity;
+  final int? bagLoad;
+
   RiderAssignment withCoverage(List<CoverageArea> areas) =>
-      RiderAssignment(hubId: hubId, hubName: hubName, hubCity: hubCity, hubAddress: hubAddress, hubAreaId: hubAreaId, coverage: areas);
+      RiderAssignment(hubId: hubId, hubName: hubName, hubCity: hubCity, hubAddress: hubAddress, hubAreaId: hubAreaId, coverage: areas, bagCapacity: bagCapacity, bagLoad: bagLoad);
 
   factory RiderAssignment.fromJson(Map<String, dynamic> j) {
     final hub = j['hub'] is Map ? (j['hub'] as Map).map((k, v) => MapEntry(k.toString(), v)) : null;
+    final bag = j['bag'] is Map ? (j['bag'] as Map).map((k, v) => MapEntry(k.toString(), v)) : null;
     return RiderAssignment(
       hubId: textOrNull(hub?['id']),
       hubName: textOrNull(hub?['name']),
@@ -111,6 +117,8 @@ class RiderAssignment {
       hubAddress: textOrNull(hub?['address']),
       hubAreaId: textOrNull(hub?['areaId']),
       coverage: hub != null && hub['coverage'] is List ? CoverageArea.listFrom(hub['coverage']) : null,
+      bagCapacity: bag != null && bag['capacity'] is num && (bag['capacity'] as num) > 0 ? (bag['capacity'] as num).toInt() : null,
+      bagLoad: bag != null && bag['load'] is num ? (bag['load'] as num).toInt() : null,
     );
   }
 }

@@ -16,6 +16,8 @@ import { useLocale } from "@/context/locale-context";
 import { RiderAttendanceCard } from "@/components/warehouse/rider-attendance-card";
 import { RiderComplianceSection } from "@/components/warehouse/rider-compliance";
 import { RiderTraceCard } from "@/components/warehouse/rider-trace-card";
+import { SuggestedPickups } from "@/components/warehouse/suggested-pickups";
+import { bagText, seenText, shiftText } from "@/lib/return-trip";
 
 export default function WarehouseRiderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -73,6 +75,13 @@ export default function WarehouseRiderDetailPage() {
             { label: fr ? "Nom" : "Name", value: rider.name },
             { label: fr ? "Téléphone" : "Phone", value: rider.phone ?? "—" },
             { label: fr ? "Livraisons actives" : "Active deliveries", value: active.length },
+            ...(rider.shift !== undefined
+              ? [
+                  { label: fr ? "Service" : "Shift", value: shiftText(rider.shift, fr) },
+                  { label: fr ? "Sac (colis / capacité)" : "Bag (parcels / capacity)", value: bagText(rider) },
+                  { label: fr ? "Vu" : "Last seen", value: seenText(rider.lastSeenSeconds, fr) },
+                ]
+              : []),
           ]} />
         </DetailGridSection>
 
@@ -122,6 +131,7 @@ export default function WarehouseRiderDetailPage() {
           />
         </DetailGridSection>
       </DetailGrid>
+      <SuggestedPickups riderId={rider.id} compact />
     </div>
   );
 }
