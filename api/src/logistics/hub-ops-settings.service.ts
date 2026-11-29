@@ -7,6 +7,7 @@ import { RealtimeEmitter } from '../realtime/realtime-emitter';
 import { str } from '../common/validate';
 import { DEFAULT_HUB_OPS, EDITABLE_HUB_OPS, HubOps, isWorkingNow, mergeHubOps } from './hub-ops-rules';
 import { Actor } from './logistics.service';
+import { parseBagCapacity } from './return-trip-rules';
 import { DESK_ROLES, tierAllows } from './tiers';
 
 /** Admin roles that run warehouses (the same two that edit the hub directory). */
@@ -28,6 +29,8 @@ const toOps = (row: HubOpsSettings): HubOps => ({
   autoAssignRule: (row.autoAssignRule as HubOps['autoAssignRule']) ?? 'least_busy',
   agedLevels: [row.agedLevel1Hours, row.agedLevel2Hours, row.agedLevel3Hours],
   deliveryTargetHours: row.deliveryTargetHours,
+  returnTripRadiusKm: Number(row.returnTripRadiusKm ?? DEFAULT_HUB_OPS.returnTripRadiusKm),
+  bagCapacity: parseBagCapacity(row.bagCapacity),
 });
 
 /**
@@ -90,6 +93,8 @@ export class HubOpsSettingsService {
       agedLevel2Hours: next.agedLevels[1],
       agedLevel3Hours: next.agedLevels[2],
       deliveryTargetHours: next.deliveryTargetHours,
+      returnTripRadiusKm: next.returnTripRadiusKm,
+      bagCapacity: JSON.stringify(next.bagCapacity),
       updatedById: actor.id,
       updatedByName: actor.name,
     } satisfies Partial<HubOpsSettings>);

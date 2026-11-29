@@ -25,7 +25,7 @@ import { AUDIT_ROLES } from '../common/role-groups';
 import { isCodeLocked } from '../delivery/delivery-code-lock';
 import { RealtimeEmitter } from '../realtime/realtime-emitter';
 import { SettingsService } from '../content/settings.service';
-import { parseAddressPin } from '../common/geo/geo';
+import { GeoPoint, parseAddressPin } from '../common/geo/geo';
 import { RoutedHub, RoutingService } from './routing.service';
 import { LanesService } from './lanes.service';
 import { PlannedHop, hubsOnRoute } from './lane-route';
@@ -48,6 +48,8 @@ import {
 } from './leg-rules';
 import { DESK_ADMINS_ONLY, DESK_ROLES, isDeskAdmin, tierAllows } from './tiers';
 import { HubOpsSettingsService } from './hub-ops-settings.service';
+import { ReturnTripService, RiderTripFacts } from './return-trip.service';
+import { isReadyToAssign, returnTripNoticeFr, usesNearRider } from './return-trip-rules';
 import { Checklist, ContentLine, OrderRef, ParcelLine, ParcelsService } from './parcels.service';
 import { variantLabel } from './parcel-groups';
 import { REQUIRE_PARCEL_SCAN, scanRequired } from './parcel-rules';
@@ -59,6 +61,18 @@ import { TranslationService } from '../translation/translation.service';
 const NO_SELLER = '_none';
 /** A leg is tried this many times before it needs a human (orders cancel after the same number of delivery attempts). */
 const MAX_ATTEMPTS = () => Number(process.env.DELIVERY_MAX_ATTEMPTS ?? 3);
+
+/** A rider in the lists the desk assigns from. */
+export interface RiderListRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  hubId: string | null;
+  activeTasks: number;
+  lastLat: number | null;
+  lastLng: number | null;
+  lastPositionAt: Date | null;
+}
 
 /** One end of a leg, resolved so clients can draw it on a map. */
 export interface TaskEndpoint {
@@ -205,6 +219,7 @@ export class LogisticsService {
     @Optional() private readonly hubOps?: HubOpsSettingsService,
     @Optional() private readonly parcels?: ParcelsService,
     @Optional() private readonly trace?: TraceService,
+    @Optional() private readonly returnTrip?: ReturnTripService,
   ) {}
 
   /** The trace ledger's view of who acted (no actor = the system itself: seed, jobs, auto-assignment). */
@@ -274,15 +289,18 @@ export class LogisticsService {
   }
 
   /** After a leg was given to a rider: the same-kind legs of its sibling orders go to that rider too (the boxes are the same boxes). */
-  private async giveSiblings(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, actor: Actor): Promise<void> {
+  private async giveSiblings(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, actor: Actor, opts: { quiet?: boolean } = {}): Promise<number> {
+    let given = 0;
     for (const sib of await this.siblingLegsOf(task)) {
       if (sib.status === 'assigned' && sib.riderId === rider.id) continue;
       try {
-        await this.giveTo(sib, rider, actor);
+        await this.giveTo(sib, rider, actor, { quiet: opts.quiet });
+        given++;
       } catch (e) {
         this.logger.debug(`sibling assign ${sib.id}: ${(e as Error).message}`);
       }
     }
+    return given;
   }
 
   private audit(actor: Actor | null, action: string, task: DeliveryTask, detail?: string): void {
@@ -562,6 +580,8 @@ export class LogisticsService {
     // An express leg exists from the moment of the order but cannot be collected before the seller packs it: nobody is asked to assign it
     // yet. `markSellerReady` tells the warehouse and auto-assigns it then.
     if (task.kind === 'express' && !task.readyAt) return;
+    // Same for a seller pickup under `near_rider`: the warehouse is told when the seller marks it ready (and the nearest rider gets it).
+    if (task.kind === 'pickup' && !task.readyAt && (await this.waitsForReady(task))) return;
     if (await this.autoAssign(task)) return;
     try {
       const staff = await this.staffIds(task.hubId, 'supervisor');
@@ -1426,7 +1446,7 @@ export class LogisticsService {
   }
 
   /** Give an open task to a rider (the checks are the caller's): claim it atomically, tell the old rider, audit, announce. */
-  private async giveTo(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, actor: Actor, opts: { onlyUnassigned?: boolean } = {}): Promise<DeliveryTask> {
+  private async giveTo(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, actor: Actor, opts: { onlyUnassigned?: boolean; quiet?: boolean } = {}): Promise<DeliveryTask> {
     // The system only fills an empty slot: a supervisor who assigned the leg while the sweep was working keeps their choice.
     const open = opts.onlyUnassigned ? "status = 'unassigned' AND runId IS NULL" : "status IN ('unassigned','assigned')";
     const claim = await this.tasks
@@ -1444,7 +1464,7 @@ export class LogisticsService {
       for (const ev of ['task:updated', 'delivery:updated']) this.emitter.toUser(task.riderId, ev, gone);
     }
     this.audit(actor, 'task.assigned', saved, `${saved.orderReference} ${saved.kind} -> ${rider.name}`);
-    await this.afterAssigned(saved, rider);
+    await this.afterAssigned(saved, rider, { quiet: opts.quiet });
     return saved;
   }
 
@@ -1466,10 +1486,27 @@ export class LogisticsService {
     return riders.map((r) => ({ id: r.id, name: r.name, open: open.filter((t) => t.riderId === r.id).length, recent: Number(recent.find((x) => x.riderId === r.id)?.n ?? 0) }));
   }
 
+  /** Does this leg's warehouse auto-assign with the rule `near_rider`? (Then a seller pickup is given out when the seller marks it ready, not when it is made.) */
+  private async nearRiderOn(task: DeliveryTask): Promise<boolean> {
+    if (!this.hubOps || !task.hubId) return false;
+    const ops = await this.hubOps.ops(task.hubId);
+    return ops.autoAssign && ops.autoAssignRule === 'near_rider';
+  }
+
+  /** Does this (not yet ready) pickup wait for the seller's "Package Ready" because its warehouse auto-assigns with `near_rider`? */
+  private async waitsForReady(task: DeliveryTask): Promise<boolean> {
+    if (!this.hubOps || !task.hubId) return false;
+    const ops = await this.hubOps.ops(task.hubId);
+    return ops.autoAssign && !isReadyToAssign(task, ops.autoAssignRule);
+  }
+
   /**
-   * The warehouse's auto-assignment (when it is switched on and open now): give an unassigned leg to the least busy active rider
-   * of the warehouse. Returns the assigned task, or null when it did nothing (off, closed, not a kind it handles, in a transfer run,
-   * already taken, nobody to give it to). Safe to call again and again (it only ever acts on an unassigned leg) and never throws.
+   * The warehouse's auto-assignment (when it is switched on and open now): give an unassigned leg to a rider of the warehouse. The
+   * rule `least_busy` picks the active rider with the fewest open tasks. The rule `near_rider` does that for every leg except a
+   * seller pickup and a customer's return pickup: those go to the clocked-in rider nearest to where they are collected (within the
+   * warehouse's return-trip radius, with room in the bag), or to the least busy rider when nobody qualifies. Returns the assigned task,
+   * or null when it did nothing (off, closed, not a kind it handles, in a transfer run, not ready yet, already taken, nobody to give
+   * it to). Safe to call again and again (it only ever acts on an unassigned leg) and never throws.
    */
   async autoAssign(task: DeliveryTask, at: Date = new Date()): Promise<DeliveryTask | null> {
     try {
@@ -1478,7 +1515,15 @@ export class LogisticsService {
       if (task.kind === 'express' && !task.readyAt) return null;
       const ops = await this.hubOps.ops(task.hubId);
       if (!ops.autoAssign || !isWorkingNow(ops, at)) return null;
-      const rider = pickLeastBusy(await this.candidatesFor(task));
+      // Under `near_rider` a seller pickup waits for "Package Ready" too (the sweep and `markSellerReady` give it out then).
+      if (!isReadyToAssign(task, ops.autoAssignRule)) return null;
+      const near = usesNearRider(task, ops.autoAssignRule) && this.returnTrip ? await this.returnTrip.nearestFor(task, ops, at).catch(() => null) : null;
+      // Nobody near: the least busy rider, as before, but never one whose bag is full (a pickup nobody can carry waits for the desk).
+      const fallback = async () => {
+        const all = await this.candidatesFor(task);
+        return pickLeastBusy(usesNearRider(task, ops.autoAssignRule) && this.returnTrip ? await this.returnTrip.withRoom(task, all, ops, at) : all);
+      };
+      const rider = near ? { id: near.rider.id, name: near.rider.name } : await fallback();
       if (!rider) return null;
       const given = await this.giveTo(task, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR, { onlyUnassigned: true });
       await this.giveSiblings(given, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR);
@@ -1498,7 +1543,93 @@ export class LogisticsService {
     for (const [hubId, ops] of saved) {
       if (!ops.autoAssign || !isWorkingNow(ops, at)) continue;
       const waiting = await this.tasks.find({ where: { hubId, status: 'unassigned', runId: IsNull(), kind: In([...AUTO_ASSIGN_KINDS]) }, order: { createdAt: 'ASC' }, take: 500 });
-      for (const t of waiting) if ((t.kind !== 'express' || t.readyAt) && (await this.autoAssign(t, at))) given++;
+      for (const t of waiting) if (isReadyToAssign(t, ops.autoAssignRule) && (await this.autoAssign(t, at))) given++;
+    }
+    return given;
+  }
+
+  // ── return trips (R6 / T3) ───────────────────────────────────────────────────
+  /**
+   * Add ready pickups near a rider to their round, nearest first while the bag has room. Each one goes through `giveTo` (claimed
+   * atomically: a pickup a supervisor or a parallel sweep took meanwhile is skipped), with its sibling legs, as the auto-assignment
+   * (traced, audited). The rider hears ONE notice for the batch. Returns how many legs were given. Never throws.
+   */
+  private async addReturnTripPickups(riderId: string, anchor: GeoPoint | null, at: Date): Promise<number> {
+    try {
+      if (!this.returnTrip || !this.hubOps) return 0;
+      const rider = await this.users.findOne({ where: { id: riderId } });
+      if (!rider || rider.role !== 'rider' || !rider.active || !rider.hubId) return 0;
+      const ops = await this.hubOps.ops(rider.hubId);
+      if (!ops.autoAssign || ops.autoAssignRule !== 'near_rider' || !isWorkingNow(ops, at)) return 0;
+      const [state] = await this.returnTrip.states([rider], ops, at);
+      if (!state) return 0;
+      let count = 0;
+      let firstId: string | null = null;
+      for (const c of await this.returnTrip.pickupsFor(state, ops, anchor)) {
+        try {
+          const first = await this.giveTo(c.task, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR, { onlyUnassigned: true, quiet: true });
+          firstId ??= first.id;
+          count += 1 + (await this.giveSiblings(first, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR, { quiet: true }));
+        } catch (e) {
+          this.logger.debug(`return-trip ${c.task.id}: ${(e as Error).message}`); // taken by someone else meanwhile
+        }
+      }
+      if (!count || !firstId) return 0;
+      const fr = returnTripNoticeFr(count);
+      await this.notifications
+        .toUser(rider.id, {
+          title: 'Pickups near you',
+          body: count === 1 ? '1 pickup near you was added to your round' : `${count} pickups near you were added to your round`,
+          type: 'task',
+          entityId: firstId,
+          extra: { view: 'active', kind: 'pickup', count: String(count) },
+          fr,
+        })
+        .catch(() => undefined);
+      this.emitter.toHub(rider.hubId, 'pickupSuggestions:changed', { riderId: rider.id });
+      return count;
+    } catch (e) {
+      this.logger.warn(`return trip of ${riderId}: ${(e as Error).message}`);
+      return 0;
+    }
+  }
+
+  /**
+   * A rider just finished a leg for good (delivered, or failed and re-opened for another attempt). When it was their last open customer
+   * leg they are free for a return trip: with `near_rider` on, the ready pickups near where they are go onto their round; with it
+   * off the desk is told its suggestions changed. Returns how many legs were added. Never throws, never blocks the rider's move.
+   */
+  async onRiderFinished(riderId: string, finished: DeliveryTask, at: Date = new Date()): Promise<number> {
+    try {
+      if (!this.returnTrip || !this.hubOps) return 0;
+      if (!(CUSTOMER_KINDS as readonly string[]).includes(finished.kind) && finished.kind !== 'replacement_delivery') return 0;
+      const stillOut = await this.tasks.count({ where: { riderId, status: In(['assigned', 'picked_up', 'in_transit']), kind: In([...CUSTOMER_KINDS, 'replacement_delivery']) } });
+      if (stillOut) return 0;
+      const hubId = finished.hubId ?? (await this.users.findOne({ where: { id: riderId }, select: ['id', 'hubId'] }))?.hubId ?? null;
+      if (hubId) this.emitter.toHub(hubId, 'pickupSuggestions:changed', { riderId });
+      const anchor = (await this.returnTrip.stopOf([finished])).get(finished.id) ?? null;
+      return await this.addReturnTripPickups(riderId, anchor, at);
+    } catch (e) {
+      this.logger.warn(`return trip after ${finished.id}: ${(e as Error).message}`);
+      return 0;
+    }
+  }
+
+  /**
+   * The warehouse sweep's return-trip step: for every warehouse running `near_rider`, offer the ready pickups still waiting to the
+   * riders who are on shift with room in the bag and near them. Idempotent (a pickup is only ever given while unassigned). Returns how many
+   * legs were given. Warehouses on `least_busy` get suggestions on the desk only.
+   */
+  async returnTripSweep(at: Date = new Date()): Promise<number> {
+    if (!this.hubOps || !this.returnTrip) return 0;
+    let given = 0;
+    for (const [hubId, ops] of await this.hubOps.allSaved()) {
+      if (ops.autoAssignRule !== 'near_rider' || !ops.autoAssign || !isWorkingNow(ops, at)) continue;
+      if (!(await this.returnTrip.waitingPickups(hubId)).length) continue;
+      for (const rider of await this.returnTrip.statesOfHub(hubId, ops, at)) {
+        if (!rider.onShift) continue;
+        given += await this.addReturnTripPickups(rider.id, null, at);
+      }
     }
     return given;
   }
@@ -1642,7 +1773,7 @@ export class LogisticsService {
     return null;
   }
 
-  private async afterAssigned(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>): Promise<void> {
+  private async afterAssigned(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, opts: { quiet?: boolean } = {}): Promise<void> {
     const orderFlow = isOrderFlow(task);
     if (orderFlow && (task.kind === 'pickup' || task.kind === 'express')) await this.advanceOrder(task.orderId, 'processing');
     if (orderFlow && isCustomerKind(task.kind)) {
@@ -1663,15 +1794,18 @@ export class LogisticsService {
         await this.notifications.toUser(user, { title: 'Pickup scheduled', body: `${[task.orderReference, ref].filter(Boolean).join(' · ')}: a rider will collect your package.`, type: 'delivery', entityId: task.orderId }).catch(() => undefined);
       }
     }
-    await this.notifications
-      .toUser(rider.id, {
-        title: 'New task assigned to you',
-        body: `${task.orderReference}: ${kindLabel(task.kind)} is now in your tasks.`,
-        type: 'task',
-        entityId: task.id,
-        extra: { orderId: task.orderId, view: 'active', kind: task.kind },
-      })
-      .catch(() => undefined);
+    // A batch of return-trip pickups tells the rider once ("2 pickups near you were added to your round"), not once per leg.
+    if (!opts.quiet) {
+      await this.notifications
+        .toUser(rider.id, {
+          title: 'New task assigned to you',
+          body: `${task.orderReference}: ${kindLabel(task.kind)} is now in your tasks.`,
+          type: 'task',
+          entityId: task.id,
+          extra: { orderId: task.orderId, view: 'active', kind: task.kind },
+        })
+        .catch(() => undefined);
+    }
     await this.emitTask(task);
     await this.fire('assigned', task);
   }
@@ -1977,8 +2111,9 @@ export class LogisticsService {
       await this.notifications
         .toUsers(await this.staffIds(saved.hubId), { title: 'Parcel ready for pickup', body: `${saved.orderReference} is packed and ready.`, type: 'task', entityId: saved.id })
         .catch(() => undefined);
-      // Express legs were held back until now (C6): give it to a rider at once when the warehouse auto-assigns.
-      if (saved.kind === 'express') await this.autoAssign(saved);
+      // Express legs were held back until now (C6): give it to a rider at once when the warehouse auto-assigns. So is a seller pickup
+      // under `near_rider`: it waited for "Package Ready" to pick the rider who is nearest.
+      if (saved.kind === 'express' || (saved.kind === 'pickup' && (await this.nearRiderOn(saved)))) await this.autoAssign(saved);
     }
     return (await this.tasks.findOne({ where: { id: pickups[0].id } })) ?? pickups[0];
   }
@@ -2077,13 +2212,18 @@ export class LogisticsService {
     return { inbound, onHand, outbound, counts: { inbound: inbound.length, onHand: onHand.length, outbound: outbound.length } };
   }
 
-  /** Active riders a task can be given to, with their open workload. */
-  async ridersFor(task: DeliveryTask): Promise<{ id: string; name: string; phone: string | null; hubId: string | null; activeTasks: number; lastLat: number | null; lastLng: number | null; lastPositionAt: Date | null }[]> {
+  /**
+   * Active riders a task can be given to, with their open workload. R6 / T3 adds what the desk needs to choose: whether the rider is
+   * on shift, their bag ("7/12"), how far they are from where the task is collected (the nearer of their position and their last
+   * stop) and how long ago they were seen. Old fields keep their names.
+   */
+  async ridersFor(task: DeliveryTask, now: Date = new Date()): Promise<(RiderListRow & Partial<RiderTripFacts>)[]> {
     const riders = await this.users.find({ where: { role: 'rider', active: true } });
     const fit = riders.filter((r) => riderFits(task, r.hubId));
     if (!fit.length) return [];
     const open = await this.tasks.find({ where: { riderId: In(fit.map((r) => r.id)), status: In(['assigned', 'picked_up', 'in_transit']) }, select: ['id', 'riderId'] });
-    return fit.map((r) => ({ id: r.id, name: r.name, phone: r.phone, hubId: r.hubId ?? null, activeTasks: open.filter((t) => t.riderId === r.id).length, lastLat: r.lastLat ?? null, lastLng: r.lastLng ?? null, lastPositionAt: r.lastPositionAt ?? null }));
+    const facts = this.returnTrip && this.hubOps ? await this.returnTrip.factsFor(task, fit, await this.hubOps.ops(task.hubId), now).catch(() => null) : null;
+    return fit.map((r) => ({ id: r.id, name: r.name, phone: r.phone, hubId: r.hubId ?? null, activeTasks: open.filter((t) => t.riderId === r.id).length, lastLat: r.lastLat ?? null, lastLng: r.lastLng ?? null, lastPositionAt: r.lastPositionAt ?? null, ...(facts?.get(r.id) ?? {}) }));
   }
 
   /** Does a warehouse see this task? */

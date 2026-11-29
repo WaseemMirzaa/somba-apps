@@ -53,6 +53,7 @@ const WEB_RULES: FrRule[] = [
   [/^Bin (.+) still holds stock\. Move it or count it out first\.$/, (m) => `L’emplacement ${m[1]} contient encore du stock. Déplacez-le ou sortez-le d’abord.`],
   [/^(.+) from this parcel is already in stock\.$/, (m) => `${m[1]} de ce colis est déjà en stock.`],
   [/^This parcel carries (\d+) more of (.+): you cannot put away (\d+)\.$/, (m) => `Ce colis contient encore ${m[1]} × ${m[2]} : vous ne pouvez pas en ranger ${m[3]}.`],
+  [/^Bag capacity: unknown vehicle type "(.+)"\.$/, (m) => `Capacité du sac : type de véhicule inconnu « ${m[1]} ».`],
   [/^Reason must be one of: .+\.$/, () => "Le motif n’est pas valide."],
   [/^Enter the counted number of (.+) \(0 or more\)\.$/, (m) => `Saisissez la quantité comptée de ${m[1]} (0 ou plus).`],
   [/^(.+) is on the sheet twice\.$/, (m) => `${m[1]} figure deux fois sur la feuille.`],

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { DELIVERY_KINDS, DeliveryTask, Hub, Order, User } from '../database/entities';
 import { LogisticsService } from '../logistics/logistics.service';
+import { ReturnTripService } from '../logistics/return-trip.service';
 import { CUSTOMER_KINDS } from '../logistics/leg-rules';
 import { CoverageService } from '../geo/coverage.service';
 
@@ -23,6 +24,7 @@ export class RiderService {
     private readonly hubs: Repository<Hub>,
     private readonly logistics?: LogisticsService,
     private readonly coverage?: CoverageService,
+    private readonly returnTrip?: ReturnTripService,
   ) {}
 
   /**
@@ -33,7 +35,10 @@ export class RiderService {
     const riders = await this.users.find({ where: hubId ? { role: 'rider' as const, active: true, hubId } : { role: 'rider' as const, active: true } });
     if (!riders.length) return [];
     const open = await this.tasks.find({ where: { riderId: In(riders.map((r) => r.id)), status: In(['assigned', 'picked_up', 'in_transit']) }, select: ['id', 'riderId'] });
+    // R6 / T3: on shift or not, the bag ("7/12") and how long ago the rider was seen, for the Riders page and the Desk.
+    const facts = this.returnTrip ? await this.returnTrip.factsOfRiders(riders).catch(() => null) : null;
     return riders.map((r) => ({
+      ...(facts?.get(r.id) ?? {}),
       id: r.id,
       name: r.name,
       phone: r.phone,
@@ -51,8 +56,11 @@ export class RiderService {
     const me = await this.users.findOne({ where: { id: riderId } });
     const hub = me?.hubId ? await this.hubs.findOne({ where: { id: me.hubId } }) : null;
     const coverage = hub && this.coverage ? (await this.coverage.forHub(hub.id)).areas : [];
+    // R6 / T3: the rider's bag (boxes carried / what the vehicle holds). Null where the service is not wired (older tests).
+    const bag = this.returnTrip ? await this.returnTrip.bagOf(riderId).catch(() => null) : null;
     return {
       hub: hub ? { id: hub.id, name: hub.name, city: hub.city, address: hub.address ?? null, lat: hub.lat ?? null, lng: hub.lng ?? null, areaId: hub.areaId ?? null, coverage } : null,
+      ...(bag ? { bag } : {}),
     };
   }
 
@@ -116,6 +124,8 @@ export class RiderService {
     const orderIds = [...new Set(rows.map((t) => t.orderId))];
     const orders = orderIds.length ? await this.orders.find({ where: { id: In(orderIds) } }) : [];
     const byId = new Map(orders.map((o) => [o.id, o]));
+    // R6 / T3: how many boxes each leg is (its labels, or 1), so the rider app can show the bag "7/12" and keep it live.
+    const codes = this.returnTrip ? await this.returnTrip.codesOf(rows).catch(() => new Map<string, string[]>()) : new Map<string, string[]>();
     return rows.map((t, i) => {
       const o = byId.get(t.orderId) ?? null;
       // A customer leg of a split order carries only some of the order's lines: the rider sees those (and that the order is partial).
@@ -125,6 +135,8 @@ export class RiderService {
       const items = !o ? [] : isCustomerLeg ? (cargo ? (o.items ?? []).filter((x) => cargo.has(x.id)) : (o.items ?? [])) : CUSTOMER_LEGS.includes(t.kind) || !t.sellerId ? (o.items ?? []) : (o.items ?? []).filter((x) => !x.sellerId || x.sellerId === t.sellerId);
       return {
         ...(views[i] ?? {}),
+        boxes: Math.max(1, (codes.get(t.id) ?? []).length),
+        boxCodes: codes.get(t.id) ?? [],
         id: t.id,
         orderId: t.orderId,
         orderReference: t.orderReference,

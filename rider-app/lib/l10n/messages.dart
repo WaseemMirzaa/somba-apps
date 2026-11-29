@@ -5,6 +5,7 @@ import 'shift_messages.dart';
 import 'trace_messages.dart' show kTraceMessages;
 import 'compliance_messages.dart' show kComplianceMessages;
 import 'parcel_messages.dart' show kParcelMessages;
+import 'round_messages.dart' show kRoundMessages;
 
 /// key -> (English, French). Placeholders are written {name}.
 const Map<String, (String, String)> kMessages = {
@@ -12,6 +13,7 @@ const Map<String, (String, String)> kMessages = {
   ...kTraceMessages,
   ...kComplianceMessages,
   ...kParcelMessages,
+  ...kRoundMessages,
   'app_title': ('KOMORIKO Rider', 'KOMORIKO Livreur'), // the name in the task switcher
   'close': ('Close', 'Fermer'),
   'cancel': ('Cancel', 'Annuler'),

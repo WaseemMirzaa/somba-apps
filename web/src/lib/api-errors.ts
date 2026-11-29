@@ -114,6 +114,10 @@ const EXACT: Record<string, string> = {
 
   // ── rider lookups ──
   "This rider belongs to another warehouse.": "Ce livreur appartient à un autre entrepôt.",
+  // return trips (R6 / T3): hub settings for the nearest-rider rule
+  "Return-trip radius (km) must be a number between 0.5 and 50.": "Le rayon des retours (km) doit être un nombre entre 0,5 et 50.",
+  "Bag capacity must be a whole number between 1 and 1000.": "La capacité du sac doit être un nombre entier entre 1 et 1000.",
+  "Bag capacity must give a number of parcels per vehicle type.": "La capacité du sac doit indiquer un nombre de colis par type de véhicule.",
   "Rider not found.": "Livreur introuvable.",
   "Choose a period.": "Choisissez une période.",
   "Moved to another run": "Déplacé vers une autre tournée",
@@ -522,6 +526,7 @@ const PATTERNS: Rule[] = [
   [/^(.+) from this parcel is already in stock\.$/, (m) => `${m[1]} de ce colis est déjà en stock.`],
   [/^This parcel carries (\d+) more of (.+): you cannot put away (\d+)\.$/, (m) => `Ce colis contient encore ${m[1]} × ${m[2]} : vous ne pouvez pas en ranger ${m[3]}.`],
   [/^Reason must be one of: .+\.$/, () => "Le motif n'est pas valide."],
+  [/^Bag capacity: unknown vehicle type "(.+)"\.$/, (m) => `Capacité du sac : type de véhicule inconnu « ${m[1]} ».`],
   [/^Enter the counted number of (.+) \(0 or more\)\.$/, (m) => `Saisissez la quantité comptée de ${m[1]} (0 ou plus).`],
   [/^(.+) is on the sheet twice\.$/, (m) => `${m[1]} figure deux fois sur la feuille.`],
   [/^(.+) in bin (.+) changed while you were counting \(now (\d+)\)\. Refresh and count again\.$/, (m) => `${m[1]} dans l'emplacement ${m[2]} a changé pendant le comptage (maintenant ${m[3]}). Actualisez et recomptez.`],

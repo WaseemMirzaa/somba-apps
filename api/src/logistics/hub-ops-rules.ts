@@ -1,6 +1,7 @@
 import type { DeliveryKind } from '../database/entities';
 import { num, oneOf, str } from '../common/validate';
 import { CUSTOMER_KINDS } from './leg-rules';
+import { BagCapacity, DEFAULT_BAG_CAPACITY, RETURN_TRIP_RADIUS_DEFAULT, mergeBagCapacity, radiusOf } from './return-trip-rules';
 
 /**
  * Warehouse operations rules as pure functions (no I/O): the settings and their validation, working hours, the aged-parcel
@@ -23,9 +24,14 @@ export interface HubOps {
   /** Ages in hours of alert levels 1, 2, 3 (strictly increasing; 3 is the last and escalates). */
   agedLevels: [number, number, number];
   deliveryTargetHours: number;
+  /** Return trips (R6 / T3): a ready pickup this near (km) to a rider is offered to / added to their round, under `near_rider`. */
+  returnTripRadiusKm: number;
+  /** The boxes a rider's bag holds, by vehicle type. */
+  bagCapacity: BagCapacity;
 }
 
-export const AUTO_ASSIGN_RULES = ['least_busy'] as const;
+/** `least_busy`: the rider with the fewest open tasks. `near_rider`: for a seller pickup, the clocked-in rider nearest to the seller (see return-trip-rules). */
+export const AUTO_ASSIGN_RULES = ['least_busy', 'near_rider'] as const;
 export type AutoAssignRule = (typeof AUTO_ASSIGN_RULES)[number];
 
 /** Used for a warehouse that has not saved settings. Auto-assignment is off until a manager switches it on. */
@@ -39,6 +45,8 @@ export const DEFAULT_HUB_OPS: HubOps = {
   autoAssignRule: 'least_busy',
   agedLevels: [24, 48, 72],
   deliveryTargetHours: 24,
+  returnTripRadiusKm: RETURN_TRIP_RADIUS_DEFAULT,
+  bagCapacity: { ...DEFAULT_BAG_CAPACITY },
 };
 
 export const BATCH_SIZE_MAX = 200;
@@ -79,7 +87,7 @@ function days(v: unknown): number[] {
 }
 
 /** The fields a manager or admin may send; anything else is ignored. */
-export const EDITABLE_HUB_OPS = ['workStart', 'workEnd', 'workDays', 'timezone', 'batchSize', 'autoAssign', 'autoAssignRule', 'agedLevels', 'deliveryTargetHours'] as const;
+export const EDITABLE_HUB_OPS = ['workStart', 'workEnd', 'workDays', 'timezone', 'batchSize', 'autoAssign', 'autoAssignRule', 'agedLevels', 'deliveryTargetHours', 'returnTripRadiusKm', 'bagCapacity'] as const;
 
 /**
  * Merge a patch onto the current settings and validate the RESULT (so changing one age cannot leave the three out of
@@ -88,7 +96,7 @@ export const EDITABLE_HUB_OPS = ['workStart', 'workEnd', 'workDays', 'timezone',
 export function mergeHubOps(current: HubOps, patch: unknown): HubOps {
   const p = (patch && typeof patch === 'object' ? patch : {}) as Record<string, unknown>;
   const has = (k: string) => p[k] !== undefined;
-  const next: HubOps = { ...current, agedLevels: [...current.agedLevels] as HubOps['agedLevels'], workDays: [...current.workDays] };
+  const next: HubOps = { ...current, agedLevels: [...current.agedLevels] as HubOps['agedLevels'], workDays: [...current.workDays], bagCapacity: { ...current.bagCapacity } };
   if (has('workStart')) next.workStart = time(p.workStart, 'Opening time');
   if (has('workEnd')) next.workEnd = time(p.workEnd, 'Closing time');
   if (has('workDays')) next.workDays = days(p.workDays);
@@ -108,6 +116,8 @@ export function mergeHubOps(current: HubOps, patch: unknown): HubOps {
     next.agedLevels = a.map((x, i) => num(x, `Alert level ${i + 1} age`, { min: 1, max: AGED_HOURS_MAX, int: true })) as HubOps['agedLevels'];
   }
   if (has('deliveryTargetHours')) next.deliveryTargetHours = num(p.deliveryTargetHours, 'Delivery-time target', { min: 1, max: TARGET_HOURS_MAX });
+  if (has('returnTripRadiusKm')) next.returnTripRadiusKm = radiusOf(p.returnTripRadiusKm);
+  if (has('bagCapacity')) next.bagCapacity = mergeBagCapacity(current.bagCapacity, p.bagCapacity);
   if (!(minutesOf(next.workStart) < minutesOf(next.workEnd))) throw new Error('Closing time must be after opening time.');
   const [a, b, c] = next.agedLevels;
   if (!(a < b && b < c)) throw new Error('The alert ages must increase: level 1 < level 2 < level 3.');

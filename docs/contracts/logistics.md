@@ -376,7 +376,7 @@ rider accept, refuse or switch on duty, and analytics carry **counts and times o
 
 Defaults: Mon-Sat 08:00-18:00 `Africa/Kinshasa`, batch size 20, auto-assignment **off**, alert ages 24 / 48 / 72 h, delivery target 24 h.
 Validation: times `HH:MM` with closing after opening; at least one weekday (1 = Monday .. 7 = Sunday); a real IANA time zone; batch size 1..200;
-`autoAssign` boolean; `autoAssignRule` one of `least_busy`; `agedLevels` three whole hours 1..720, strictly increasing; target 1..240 h.
+`autoAssign` boolean; `autoAssignRule` one of `least_busy`, `near_rider` (R6, see "Return-trip pickups" below and `docs/contracts/return-trip-pickups.md`); `agedLevels` three whole hours 1..720, strictly increasing; target 1..240 h.
 The batch size is enforced by `WarehouseService.buildBatch` ("A batch at this warehouse holds at most N parcels.").
 
 **Aged parcels.** An open leg (any kind, age = hours since `createdAt`) that passes the warehouse's ages raises alert level 1, 2, 3
@@ -400,6 +400,17 @@ the admins ("Parcel returned to seller") and the customer ("Order update") are t
 fewest open tasks (`assigned`, `picked_up`, `in_transit`), ties to whoever was given fewer tasks in the last 24 h, then by name and id. It is an
 ordinary assignment (same claim, audit as "Auto-assignment", the rider gets "New task assigned to you"; staff get no "Task to assign"). Transfers are
 planned into runs and are not auto-assigned. Legs that waited (closed hours, switch off) are given out by the job once the warehouse is open.
+
+**Return-trip pickups (R6 / T3, rule `near_rider`).** A warehouse may choose the rule `near_rider` (default stays `least_busy`; it also needs `autoAssign` on).
+It changes the choice of rider for two kinds only, `pickup` (seller packages) and `return_pickup` (a customer's returned goods): the clocked-in (shift
+`on`) rider nearest to where the parcel is collected, measured from the nearer of their fresh last position and the last stop of their open legs, within
+`returnTripRadiusKm` (default 3, 0.5..50) and with room for the leg's boxes in their bag (`bagCapacity` by vehicle type; 12 for a bicycle, scooter,
+motorbike or other, 40 car, 200 van or truck, 12 for a rider with no vehicle record). Nobody qualifies: the least busy rider with room. A seller pickup
+also waits for the seller's "Package Ready" (`readyAt`) under this rule; `markSellerReady` then gives it out. Express, transfers and customer deliveries are
+untouched (`least_busy`). The warehouse still decides: riders never claim from a pool. `hubSettings:get/update` carry `returnTripRadiusKm` and
+`bagCapacity` (`{ bicycle, scooter, motorbike, car, van, truck, other }`, a patch may name only the types it changes). Full rules, the trigger after a
+rider's last customer leg, the sweep step `return_trip`, `warehouse:pickupSuggestions`, the extra fields of `logistics:riders` / `warehouse:riders` /
+`rider:assignment` / `rider:tasks`, the rider notice and the errors: `docs/contracts/return-trip-pickups.md`.
 
 **Analytics** `analytics:legs {hubId?, from?, to?}` (managers, admins; `from` / `to` as `YYYY-MM-DD` UTC days, default the last 30 days, at most 366 days):
 `{ hubId, range, targetHours, onTime: { deliveries, onTime, late, ratePct }, legs: [{ kind, completed, failed, avgHours, avgTransitMinutes }], riders: [{ riderId, name, completed, failed, successRatePct }], totals: { completed, failed, voided } }`.

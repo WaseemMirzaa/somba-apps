@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { ENTITIES } from './entities';
 import { WarehouseOps1793200000004 } from './migrations/1793200000004-WarehouseOps';
+import { ReturnTripSettings1793630000001 } from './migrations/1793630000001-ReturnTripSettings';
 
 /** The warehouse-operations migration runs on SQLite (tests, local dev) as on MySQL (production), and matches the entities. */
 describe('WarehouseOps migration (SQLite)', () => {
@@ -23,6 +24,13 @@ describe('WarehouseOps migration (SQLite)', () => {
 
   it('creates both tables with the columns the entities use', async () => {
     await run('up');
+    // R6 / T3 adds the return-trip radius and bag capacities to the settings table.
+    const q = ds.createQueryRunner();
+    try {
+      await new ReturnTripSettings1793630000001().up(q);
+    } finally {
+      await q.release();
+    }
     const sync = new DataSource({ type: 'better-sqlite3', database: ':memory:', entities: ENTITIES, synchronize: true });
     await sync.initialize();
     try {

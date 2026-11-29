@@ -33,6 +33,7 @@ import 'strings.dart';
     'Account reinstated' => 'Compte réactivé',
     'Test notification' => 'Notification de test',
     'Pickup scheduled' => 'Enlèvement programmé',
+    'Pickups near you' => 'Enlèvements près de vous',
     _ => _assignedMany(title) ?? title,
   };
   var b = body;
@@ -125,6 +126,8 @@ String translateReason(String r) => const {
 
 /// More notices a rider receives (task changes, transfer runs, documents, account), after the ones above.
 final List<(RegExp, String Function(RegExpMatch))> _moreBodies = [
+  (RegExp(r'^1 pickup near you was added to your round$'), (m) => '1 enlèvement près de vous a été ajouté à votre tournée'),
+  (RegExp(r'^(\d+) pickups near you were added to your round$'), (m) => '${m[1]} enlèvements près de vous ont été ajoutés à votre tournée'),
   (RegExp(r'^(\S+): ([a-z ]+) now carries more parcels\.$'), (m) => '${m[1]} : ${_legFr(m[2]!)} mise à jour, d’autres colis s’y ajoutent.'),
   (RegExp(r'^(\S+): you can enter the delivery code again\.$'), (m) => '${m[1]} : vous pouvez de nouveau saisir le code de livraison.'),
   (RegExp(r'^(\S+): 1 parcel to (.+) is now in your tasks\.$'), (m) => '${m[1]} : 1 colis à destination ${_de(m[2]!)} est ajouté à vos tâches.'),

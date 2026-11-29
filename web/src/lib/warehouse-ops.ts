@@ -5,6 +5,7 @@ import { useHubScope } from "@/lib/warehouse";
 import { socketClient } from "@/lib/realtime/socket-client";
 import { useOpsQuery } from "@/lib/warehouse-live";
 import type { HubOpsSettings } from "@/lib/warehouse-ops-format";
+import type { PickupSuggestionsData } from "@/lib/return-trip";
 
 /**
  * Warehouse operations data (round 2): the warehouse's own settings, the aged-parcel board and the leg analytics. All over the
@@ -72,4 +73,20 @@ export function useLegAnalytics(range: { from: string; to: string }, enabled: bo
   const { hubId } = useHubScope();
   const body = useMemo(() => ({ ...(hubId ? { hubId } : {}), from: range.from, to: range.to }), [hubId, range.from, range.to]);
   return useOpsQuery<OpsAnalytics | null>("analytics:legs", { initial: null, body, push: ["task:updated"], enabled });
+}
+
+/**
+ * Suggested pickups (R6 / T3, `warehouse:pickupSuggestions`): for each rider on shift, the ready pickups nearby that nobody has been given
+ * and that fit in their bag. Supervisors and managers only (the server refuses an operator; pass `enabled: false` for them). Live:
+ * it reloads on every task change, when the server says its suggestions changed and when the warehouse settings change.
+ */
+export function usePickupSuggestions(opts: { riderId?: string; enabled?: boolean } = {}) {
+  const { hubId, effectiveHubId, isAdmin } = useHubScope();
+  const q = useOpsQuery<PickupSuggestionsData | null>("warehouse:pickupSuggestions", {
+    initial: null,
+    body: { ...(hubId ? { hubId } : {}), ...(opts.riderId ? { riderId: opts.riderId } : {}) },
+    push: ["task:updated", "pickupSuggestions:changed", "hubSettings:updated", "attendance:updated"],
+    enabled: (opts.enabled ?? true) && (!isAdmin || !!effectiveHubId || !!opts.riderId),
+  });
+  return { ...q, riders: q.data?.riders ?? [] };
 }

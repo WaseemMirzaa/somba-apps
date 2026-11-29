@@ -12,7 +12,11 @@ const current = { workStart: "08:00", workEnd: "18:00", workDays: [1, 2, 3, 4, 5
 
 test("the form is the settings as text, and an unchanged form sends nothing", () => {
   const form = lib.settingsToForm(current);
-  assert.deepEqual(form, { workStart: "08:00", workEnd: "18:00", workDays: [1, 2, 3, 4, 5, 6], timezone: "Africa/Kinshasa", batchSize: "20", autoAssign: false, agedLevels: ["24", "48", "72"], deliveryTargetHours: "24" });
+  assert.deepEqual(form, {
+    workStart: "08:00", workEnd: "18:00", workDays: [1, 2, 3, 4, 5, 6], timezone: "Africa/Kinshasa", batchSize: "20", autoAssign: false, agedLevels: ["24", "48", "72"], deliveryTargetHours: "24",
+    // return trips: an older server that sends none of it gets the defaults (least busy, 3 km, the agreed bags)
+    autoAssignRule: "least_busy", returnTripRadiusKm: "3", bagCapacity: { bicycle: "12", scooter: "12", motorbike: "12", car: "40", van: "200", truck: "200", other: "12" },
+  });
   assert.equal(lib.formProblem(form, false), null);
   assert.deepEqual(lib.formToPatch(form, current), {});
 });
@@ -111,4 +115,31 @@ test("custody: when a waiting parcel leaves alone (splitAt), in both languages",
 test("an express leg cannot go back to its seller (its parcel is still with the seller)", () => {
   assert.equal(lib.canReturnLeg({ kind: "express", status: "unassigned" }), false);
   assert.equal(lib.canReturnLeg({ kind: "delivery", status: "unassigned" }), true);
+});
+
+test("return trips: the rule, the radius and only the bag sizes that changed are sent", () => {
+  const saved = { ...current, autoAssignRule: "least_busy", returnTripRadiusKm: 3, bagCapacity: { bicycle: 12, scooter: 12, motorbike: 12, car: 40, van: 200, truck: 200, other: 12 } };
+  const form = lib.settingsToForm(saved);
+  assert.deepEqual(lib.formToPatch(form, saved), {});
+  const next = { ...form, autoAssignRule: "near_rider", returnTripRadiusKm: "1,5", bagCapacity: { ...form.bagCapacity, bicycle: "8", van: "150" } };
+  assert.deepEqual(lib.formToPatch(next, saved), { autoAssignRule: "near_rider", returnTripRadiusKm: 1.5, bagCapacity: { bicycle: 8, van: 150 } });
+  assert.deepEqual(lib.AUTO_ASSIGN_RULES.map((r) => r.id), ["least_busy", "near_rider"]);
+  assert.deepEqual(lib.BAG_VEHICLES.map((v) => v.id), ["bicycle", "scooter", "motorbike", "car", "van", "truck", "other"]);
+});
+
+test("the form refuses a radius outside 0.5 to 50 km and a bag that is not a whole number from 1 to 1000, in both languages", () => {
+  const base = lib.settingsToForm(current);
+  const cases = [
+    [{ returnTripRadiusKm: "0.2" }, /between 0.5 and 50/, /entre 0,5 et 50/],
+    [{ returnTripRadiusKm: "51" }, /between 0.5 and 50/, /entre 0,5 et 50/],
+    [{ returnTripRadiusKm: "" }, /between 0.5 and 50/, /entre 0,5 et 50/],
+    [{ bagCapacity: { ...base.bagCapacity, car: "0" } }, /Bag capacity \(car\)/, /capacité du sac \(voiture\)/],
+    [{ bagCapacity: { ...base.bagCapacity, bicycle: "1.5" } }, /Bag capacity \(bicycle\)/, /capacité du sac \(vélo\)/],
+    [{ bagCapacity: { ...base.bagCapacity, van: "1001" } }, /Bag capacity \(van\)/, /capacité du sac \(camionnette\)/],
+  ];
+  for (const [patch, en, fr] of cases) {
+    assert.match(lib.formProblem({ ...base, ...patch }, false), en, JSON.stringify(patch));
+    assert.match(lib.formProblem({ ...base, ...patch }, true), fr, JSON.stringify(patch));
+  }
+  assert.equal(lib.formProblem({ ...base, returnTripRadiusKm: "0.5", bagCapacity: { ...base.bagCapacity, bicycle: "1" } }, false), null);
 });

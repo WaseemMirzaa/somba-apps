@@ -1,3 +1,4 @@
+import { Optional } from '@nestjs/common';
 import { ConnectedSocket, MessageBody, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Socket } from 'socket.io';
@@ -9,6 +10,7 @@ import { HUB_OPS_ADMINS, HubOpsSettingsService } from './hub-ops-settings.servic
 import { Actor, LogisticsService } from './logistics.service';
 import { OpsAnalyticsService } from './ops-analytics.service';
 import { DESK_ADMINS_ONLY, isDeskAdmin, tierAllows, tierOf } from './tiers';
+import { ReturnTripService } from './return-trip.service';
 import { JOB_STEPS, JobStep, WarehouseOpsJob } from './warehouse-ops.job';
 
 type AuthedSocket = Socket & { data: { user?: { id: string; role: string; name: string } } };
@@ -22,7 +24,8 @@ const fail = (error: string) => ({ ok: false as const, error });
  * RealtimeGateway (which authenticates the socket and sets `client.data.user`). Staff are limited to THEIR warehouse and to what their
  * tier allows; admins see every warehouse. Riders are salaried and never accept or refuse: nothing here asks them to.
  *
- * Events: `hubSettings:get`, `hubSettings:update`, `aged:summary`, `aged:returnToSeller`, `analytics:legs`, `warehouseOps:runNow`.
+ * Events: `hubSettings:get`, `hubSettings:update`, `aged:summary`, `aged:returnToSeller`, `analytics:legs`, `warehouseOps:runNow`,
+ * `warehouse:pickupSuggestions`.
  */
 @WebSocketGateway({ cors: { origin: true, credentials: true } })
 export class WarehouseOpsGateway {
@@ -33,6 +36,7 @@ export class WarehouseOpsGateway {
     private readonly logistics: LogisticsService,
     private readonly job: WarehouseOpsJob,
     @InjectRepository(User) private readonly users: Repository<User>,
+    @Optional() private readonly returnTrip?: ReturnTripService,
   ) {}
 
   /** The caller as the desk sees them: role from the socket, warehouse and tier from the database (they can change while connected). */
@@ -93,6 +97,35 @@ export class WarehouseOpsGateway {
     }
   }
 
+  /**
+   * `warehouse:pickupSuggestions { riderId?, hubId?, asOf? }` (supervisors and managers of the warehouse, desk admins): for each rider on shift,
+   * the ready pickups (seller packages marked ready, customers' return pickups) nobody has been given yet that are within the
+   * warehouse's return-trip radius and fit in the rider's bag, nearest first, with km, boxes, seller and ready-since. The warehouse
+   * decides: the desk assigns one with `logistics:assign`; nothing here gives anything to anyone. With `riderId` only that rider
+   * (an empty list when nothing is near). Answer `{ hubId, radiusKm, rule, autoAssign, riders }`.
+   */
+  @SubscribeMessage('warehouse:pickupSuggestions')
+  async pickupSuggestions(@ConnectedSocket() client: AuthedSocket, @MessageBody() body?: { riderId?: string; hubId?: string; asOf?: string }) {
+    try {
+      const me = await this.actor(client);
+      if (!tierAllows(me.role, me.tier, 'assign')) return fail('Only supervisors and managers can assign riders.');
+      let hubId = this.hubOf(me, body?.hubId, false);
+      let riderId: string | null = null;
+      if (body?.riderId !== undefined && body?.riderId !== null && body.riderId !== '') {
+        riderId = str(body.riderId, 'Rider', { max: 64 });
+        const rider = await this.users.findOne({ where: { id: riderId }, select: ['id', 'role', 'hubId'] });
+        if (!rider || rider.role !== 'rider') return fail('Rider not found.');
+        if (me.hubId && rider.hubId !== me.hubId) return fail('This rider belongs to another warehouse.');
+        hubId = rider.hubId ?? hubId;
+      }
+      if (!hubId) return fail('Choose a warehouse.');
+      const ops = await this.settings.ops(hubId);
+      return ok({ hubId, radiusKm: ops.returnTripRadiusKm, rule: ops.autoAssignRule, autoAssign: ops.autoAssign, riders: this.returnTrip ? await this.returnTrip.suggestions(hubId, riderId, this.clock(body?.asOf)) : [] });
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
   /** For the aged-parcels page: the alert ages, the level each open leg has reached, when it was alerted, and the counts per level. Supervisors and above. */
   @SubscribeMessage('aged:summary')
   async summary(@ConnectedSocket() client: AuthedSocket, @MessageBody() body?: { hubId?: string; asOf?: string }) {
@@ -131,8 +164,8 @@ export class WarehouseOpsGateway {
 
   /**
    * Run the warehouse job now (super admin and operations admin): the aged-parcel sweep, auto-assignment of waiting legs and the
-   * planning of waiting multi-seller orders. Replies `{ aged, autoAssigned, split }`. `only` limits the pass to some steps
-   * (`'aged' | 'assign' | 'split'`), so a test that ages every parcel does not also split every waiting order of its database.
+   * planning of waiting multi-seller orders. Replies `{ aged, autoAssigned, split, returnTrip }`. `only` limits the pass to some steps
+   * (`'aged' | 'assign' | 'split' | 'return_trip'`), so a test that ages every parcel does not also split every waiting order of its database.
    * Outside production an `asOf` time moves the job's clock, so a test can age the open parcels without waiting.
    */
   @SubscribeMessage('warehouseOps:runNow')
@@ -142,7 +175,7 @@ export class WarehouseOpsGateway {
       if (!HUB_OPS_ADMINS.includes(me.role)) return fail('Not allowed.');
       let only: readonly JobStep[] = JOB_STEPS;
       if (body?.only !== undefined && body?.only !== null) {
-        if (!Array.isArray(body.only) || body.only.some((x) => !JOB_STEPS.includes(x as JobStep))) throw new Error("only must list steps from: 'aged', 'assign', 'split'.");
+        if (!Array.isArray(body.only) || body.only.some((x) => !JOB_STEPS.includes(x as JobStep))) throw new Error("only must list steps from: 'aged', 'assign', 'split', 'return_trip'.");
         only = body.only as JobStep[];
       }
       return ok(await this.job.run(this.clock(body?.asOf), only));
