@@ -12,6 +12,7 @@ import { NoticeBar } from "@/components/admin/notice-bar";
 import { useLocale } from "@/context/locale-context";
 import { useRealtime } from "@/context/realtime-context";
 import { useToast } from "@/context/toast-context";
+import { csvDownloadedText } from "@/lib/csv-toast";
 import { socketClient } from "@/lib/realtime/socket-client";
 import { saveCsvText } from "@/lib/seller-finance";
 import { fmtDateTime } from "@/lib/logistics";
@@ -97,7 +98,7 @@ export function RiderPayPanel({ readOnly = false }: { readOnly?: boolean }) {
     try {
       const res = await socketClient.request<{ filename: string; csv: string; rows: number; truncated: boolean }>("riderPay:export", { ...(period ? { period } : data ? { period: data.period.key } : {}), ...(status ? { status } : {}), locale });
       saveCsvText(res.filename, res.csv);
-      toast(res.truncated ? (fr ? `Export CSV téléchargé (${res.rows} premières lignes)` : `CSV downloaded (first ${res.rows} rows)`) : fr ? "Export CSV téléchargé" : "CSV downloaded", "success");
+      toast(csvDownloadedText(fr, res), "success");
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {

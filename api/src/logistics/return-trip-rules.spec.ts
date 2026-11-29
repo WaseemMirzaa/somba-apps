@@ -1,4 +1,5 @@
 import {
+  customerAddressText,
   DEFAULT_BAG_CAPACITY,
   NearRider,
   NO_VEHICLE_CAPACITY,
@@ -178,5 +179,18 @@ describe('the rider notice', () => {
     expect(returnTripNotice(1).body).toBe('1 pickup near you was added to your round');
     expect(returnTripNoticeFr(2).body).toBe('2 enlèvements près de vous ont été ajoutés à votre tournée');
     expect(returnTripNoticeFr(1).body).toBe('1 enlèvement près de vous a été ajouté à votre tournée');
+  });
+});
+
+describe('customerAddressText', () => {
+  it('reads a JSON address as the desk does and keeps the phone and pin out', () => {
+    const raw = JSON.stringify({ line1: '12 Av. Kasa-Vubu', line2: 'Apt 3', commune: 'Gombe', city: 'Kinshasa', phone: '+243800000000', geo: { lat: -4.3, lng: 15.3 } });
+    expect(customerAddressText(raw)).toEqual({ text: '12 Av. Kasa-Vubu, Apt 3, Gombe, Kinshasa', area: 'Gombe' });
+  });
+  it('falls back to the city, and to the text itself when it is not JSON', () => {
+    expect(customerAddressText(JSON.stringify({ line1: 'x', city: 'Lubumbashi' }))).toEqual({ text: 'x, Lubumbashi', area: 'Lubumbashi' });
+    expect(customerAddressText('Near the market')).toEqual({ text: 'Near the market', area: null });
+    expect(customerAddressText(null)).toEqual({ text: null, area: null });
+    expect(customerAddressText(JSON.stringify({ geo: { lat: 1, lng: 2 } }))).toEqual({ text: null, area: null });
   });
 });

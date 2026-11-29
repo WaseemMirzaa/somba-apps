@@ -354,6 +354,17 @@ describe('return-trip pickups', () => {
       expect(s.pickups.map((x) => x.taskId)).toEqual([p.id]);
     });
 
+    it('suggests a return pickup with a readable customer address, never the raw JSON', async () => {
+      await mkRider('Ann', 0.2);
+      const shippingAddress = JSON.stringify({ line1: '5 Rue X', commune: 'Gombe', city: 'Kinshasa', phone: '+243111', geo: north(0.5) });
+      const order = (await ds.getRepository(Order).save({ reference: 'KOM-RET1', customerId: 'c1', customerName: 'Mireille K.', shippingAddress } as never)) as unknown as Order;
+      const r = await mkTask({ kind: 'return_pickup', orderId: order.id, address: null, readyAt: null });
+      const [s] = await trip.suggestions(hub.id, null, NOW);
+      const p = s.pickups.find((x) => x.taskId === r.id)!;
+      expect(p).toMatchObject({ kind: 'return_pickup', address: '5 Rue X, Gombe, Kinshasa', customerName: 'Mireille K.', area: 'Gombe', readyAt: null });
+      expect(JSON.stringify(p)).not.toContain('+243111');
+    });
+
     it('also fires for a pickup-less warehouse closed for the day (nothing assigned outside working hours)', async () => {
       await nearOn();
       const rider = await mkRider('Ann', 0.2);

@@ -9,6 +9,7 @@ import { DetailGridSection } from "@/components/ui/detail-grid";
 import { useLocale } from "@/context/locale-context";
 import { useRealtime } from "@/context/realtime-context";
 import { useToast } from "@/context/toast-context";
+import { csvDownloadedText } from "@/lib/csv-toast";
 import { LEG_KIND, fmtDateTime, pickL, useWarehouseSelf } from "@/lib/logistics";
 import { socketClient } from "@/lib/realtime/socket-client";
 import { saveCsvText } from "@/lib/seller-finance";
@@ -70,7 +71,7 @@ export function RiderTraceCard({ riderId }: { riderId: string }) {
     try {
       const res = await socketClient.request<{ filename: string; csv: string; rows: number; truncated: boolean }>("trace:export", { riderId, from, to, locale });
       saveCsvText(res.filename, res.csv);
-      toast(res.truncated ? (fr ? `Export CSV téléchargé (${res.rows} premières lignes)` : `CSV downloaded (first ${res.rows} rows)`) : fr ? "Export CSV téléchargé" : "CSV downloaded");
+      toast(csvDownloadedText(fr, res));
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {

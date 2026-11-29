@@ -7,7 +7,7 @@ import { useRealtime } from "@/context/realtime-context";
 import { useToast } from "@/context/toast-context";
 import { errMsg } from "@/lib/admin-live";
 import { socketClient } from "@/lib/realtime/socket-client";
-import { rateInput, rateText, type HubRates } from "@/lib/rider-pay";
+import { rateInput, rateSettingText, rateText, sameRate, type HubRates } from "@/lib/rider-pay";
 
 type Values = Record<string, string>;
 
@@ -33,7 +33,7 @@ export function RiderIncentivesCard() {
 
   const take = useCallback((all: Values) => {
     setSaved(all);
-    setDraft({ pickup: all.riderRatePickupUsd ?? "", delivery: all.riderRateDeliveryUsd ?? "" });
+    setDraft({ pickup: rateSettingText(all.riderRatePickupUsd), delivery: rateSettingText(all.riderRateDeliveryUsd) });
   }, []);
 
   const loadHubs = useCallback(async () => {
@@ -71,8 +71,8 @@ export function RiderIncentivesCard() {
       if (!all || typeof all !== "object") return;
       setSaved((before) => {
         setDraft((d) => ({
-          pickup: d.pickup === (before.riderRatePickupUsd ?? "") ? (all.riderRatePickupUsd ?? "") : d.pickup,
-          delivery: d.delivery === (before.riderRateDeliveryUsd ?? "") ? (all.riderRateDeliveryUsd ?? "") : d.delivery,
+          pickup: sameRate(d.pickup, rateSettingText(before.riderRatePickupUsd)) ? rateSettingText(all.riderRatePickupUsd) : d.pickup,
+          delivery: sameRate(d.delivery, rateSettingText(before.riderRateDeliveryUsd)) ? rateSettingText(all.riderRateDeliveryUsd) : d.delivery,
         }));
         return all;
       });
@@ -176,7 +176,7 @@ export function RiderIncentivesCard() {
                   </label>
                   <div className="flex gap-2">
                     <input id={`rate-${w}`} className={input} inputMode="decimal" value={draft[w]} placeholder="0.00" onChange={(e) => setDraft((d) => ({ ...d, [w]: e.target.value }))} />
-                    <Button size="sm" variant="secondary" disabled={busy === key || draft[w] === (saved[key] ?? "")} onClick={() => void saveRate(w)}>
+                    <Button size="sm" variant="secondary" disabled={busy === key || sameRate(draft[w], rateSettingText(saved[key]))} onClick={() => void saveRate(w)}>
                       {busy === key ? "…" : fr ? "Enregistrer" : "Save"}
                     </Button>
                   </div>
@@ -205,7 +205,7 @@ export function RiderIncentivesCard() {
                   <tbody className="divide-y divide-[var(--border)]">
                     {hubs.hubs.map((h) => {
                       const d = hubDraft[h.hubId] ?? { pickup: "", delivery: "" };
-                      const changed = d.pickup !== rateText(h.ratePickupUsd) || d.delivery !== rateText(h.rateDeliveryUsd);
+                      const changed = !sameRate(d.pickup, rateText(h.ratePickupUsd)) || !sameRate(d.delivery, rateText(h.rateDeliveryUsd));
                       return (
                         <tr key={h.hubId}>
                           <td className="py-2 pr-4">{h.name}</td>

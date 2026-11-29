@@ -223,3 +223,23 @@ export const returnTripNoticeFr = (n: number): { title: string; body: string } =
   title: 'Enlèvements près de vous',
   body: n === 1 ? '1 enlèvement près de vous a été ajouté à votre tournée' : `${n} enlèvements près de vous ont été ajoutés à votre tournée`,
 });
+
+/**
+ * A customer address (the order's `shippingAddress`, a JSON object or free text) as the desk reads it: street lines, commune, city
+ * joined by commas, the same text the task view shows. Never the phone, the map pin or any other field. `area` is the commune or city.
+ */
+export function customerAddressText(raw: string | null | undefined): { text: string | null; area: string | null } {
+  if (!raw || !raw.trim()) return { text: null, area: null };
+  try {
+    const a = JSON.parse(raw) as unknown;
+    if (a && typeof a === 'object' && !Array.isArray(a)) {
+      const o = a as Record<string, unknown>;
+      const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      const text = [o.line1, o.line2, o.commune, o.city].map(str).filter((x): x is string => !!x).join(', ');
+      return { text: text || null, area: str(o.commune) ?? str(o.city) };
+    }
+  } catch {
+    /* free-text address */
+  }
+  return { text: raw.trim(), area: null };
+}

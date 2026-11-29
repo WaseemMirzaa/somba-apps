@@ -69,3 +69,21 @@ test("the note under the suggestions says whether the pickups are added automati
   assert.match(lib.ruleNote({ rule: "least_busy", autoAssign: true, radiusKm: 1.5 }, false), /within 1.5 km.*Nothing is assigned until you decide/);
   assert.match(lib.ruleNote({ rule: "near_rider", autoAssign: false, radiusKm: 3 }, true), /Rien n'est assigné/);
 });
+
+test("a suggested return pickup shows the customer, the address once and a ready time", () => {
+  const base = { orderReference: "KOM-9", sellerName: null, readyAt: null, createdAt: "2026-11-02T09:00:00Z" };
+  const ret = { ...base, kind: "return_pickup", customerName: "Mireille K.", area: "Gombe", address: "5 Rue X, Gombe, Kinshasa" };
+  const row = lib.suggestionRow(ret, false);
+  assert.deepEqual(row, { title: "Mireille K.", reference: "KOM-9", subtitle: "5 Rue X, Gombe, Kinshasa", readyAt: "2026-11-02T09:00:00Z" });
+  assert.equal(lib.readySince(row.readyAt, true, Date.parse("2026-11-02T09:12:00Z")), "Prêt depuis 12 min");
+  assert.equal(lib.suggestionRow({ ...ret, customerName: null }, true).title, "Gombe");
+  assert.equal(lib.suggestionRow({ ...ret, customerName: null, area: null }, true).title, "Retour client");
+  assert.equal(lib.suggestionRow({ ...ret, customerName: null, area: null }, false).title, "Customer return");
+  // an older server sent the address object as JSON text: it is read, never shown raw
+  const old = lib.suggestionRow({ ...ret, address: JSON.stringify({ line1: "5 Rue X", commune: "Gombe", city: "Kinshasa", phone: "+243" }) }, false);
+  assert.equal(old.subtitle, "5 Rue X, Gombe, Kinshasa");
+  // seller pickups keep the seller as the title and show the reference once
+  const sp = lib.suggestionRow({ ...base, kind: "pickup", sellerName: "Boutique A", address: "Av. 1", readyAt: "2026-11-02T08:00:00Z" }, false);
+  assert.deepEqual(sp, { title: "Boutique A", reference: "KOM-9", subtitle: "Av. 1", readyAt: "2026-11-02T08:00:00Z" });
+  assert.deepEqual(lib.suggestionRow({ ...base, kind: "pickup", address: null }, false), { title: "KOM-9", reference: null, subtitle: null, readyAt: null });
+});

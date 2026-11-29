@@ -33,6 +33,9 @@ export interface PickupSuggestion {
   sellerId: string | null;
   sellerName: string | null;
   address: string | null;
+  /** Return pickups: the customer's name and area (an older server sends neither). */
+  customerName?: string | null;
+  area?: string | null;
   readyAt: string | null;
   createdAt: string;
 }
@@ -141,4 +144,36 @@ export function ruleNote(data: Pick<PickupSuggestionsData, "rule" | "autoAssign"
   return fr
     ? `Enlèvements prêts à moins de ${radius} d'un livreur en service qui a de la place dans son sac. Rien n'est assigné tant que vous ne le décidez pas.`
     : `Ready pickups within ${radius} of a rider on shift who has room in their bag. Nothing is assigned until you decide.`;
+}
+
+/** An address as readable text: an older server sent a customer address as its JSON text, which is turned into street, commune, city. */
+export function readableAddress(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  if (text.startsWith("{")) {
+    try {
+      const o = JSON.parse(text) as Record<string, unknown>;
+      const joined = [o.line1, o.line2, o.commune, o.city].filter((x): x is string => typeof x === "string" && !!x.trim()).join(", ");
+      return joined || null;
+    } catch {
+      /* not JSON after all */
+    }
+  }
+  return text;
+}
+
+/**
+ * What one suggested pickup row says. A seller pickup: the seller, the order reference beside it, the seller's address. A return
+ * pickup: the customer (else the area, else "Customer return"), the reference beside it once, the customer's address (with the area
+ * when the address text does not carry it). `readyAt` for a return pickup is when it was created (nobody marks it ready).
+ */
+export function suggestionRow(p: Pick<PickupSuggestion, "kind" | "orderReference" | "sellerName" | "address" | "customerName" | "area" | "readyAt" | "createdAt">, fr: boolean): { title: string; reference: string | null; subtitle: string | null; readyAt: string | null } {
+  const address = readableAddress(p.address);
+  if (p.kind === "return_pickup") {
+    const area = p.area?.trim() || null;
+    const subtitle = [address, area && !(address ?? "").includes(area) ? area : null].filter(Boolean).join(" · ") || null;
+    return { title: p.customerName?.trim() || area || (fr ? "Retour client" : "Customer return"), reference: p.orderReference, subtitle, readyAt: p.readyAt ?? p.createdAt ?? null };
+  }
+  const seller = p.sellerName?.trim() || null;
+  return { title: seller ?? p.orderReference, reference: seller ? p.orderReference : null, subtitle: address, readyAt: p.readyAt };
 }
