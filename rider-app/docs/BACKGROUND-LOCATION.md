@@ -52,3 +52,15 @@ iOS needs "Always".
   are still to be tried before launch.
 * Android 13+ asks for notification permission with a system dialog the first time the foreground service wants to notify;
   while that dialog is up the app is paused. Answer it (the service runs either way).
+
+## Round 7 (F1): also while on shift
+
+The same stream now also runs while the rider is clocked in and not on a break, so the warehouse keeps seeing where they are
+with the screen off. `LocationReporter` owns the ONE location subscription; the delivery on the road (`delivery:location`,
+10 m filter) and the shift (`rider:position`, 30 m filter, at most one send per 30 s, the last fix repeated while the rider
+stands still) are two consumers of it. It starts on clock-in (after the explanation screen, which is shown once and only when
+the phone can still ask), and stops on a break, clock-out and sign-out. While a delivery is in transit the task's own reports
+carry the position and the shift consumer steps aside; the subscription is replaced (never doubled) when the filter changes.
+Android shows the ongoing notification "On shift: sharing your location" / "En service : votre position est partagée".
+`rider:position` answers `off_shift` or a throttle are swallowed quietly. Still no "Always" / `ACCESS_BACKGROUND_LOCATION`.
+Android background behaviour has not been run on a device or emulator for this change.

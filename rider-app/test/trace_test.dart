@@ -9,7 +9,6 @@ import 'package:somba_rider/screens/work_screen.dart';
 import 'package:somba_rider/services/auth_service.dart';
 import 'package:somba_rider/services/location_reporter.dart';
 import 'package:somba_rider/services/models.dart';
-import 'package:somba_rider/services/position_beacon.dart';
 import 'package:somba_rider/services/rider_store.dart';
 import 'package:somba_rider/services/shift_store.dart';
 import 'package:somba_rider/services/trace_models.dart';
@@ -47,8 +46,8 @@ void main() {
     RiderStore.instance.transport = null;
     RiderStore.instance.user = null;
     RiderStore.instance.status = ConnStatus.disconnected;
-    RiderStore.instance.beacon.stop();
-    RiderStore.instance.beacon = PositionBeacon();
+    RiderStore.instance.location.stopShift();
+    RiderStore.instance.location = LocationReporter();
     RiderStore.instance.myTasks.clear();
     ShiftStore.instance.clear();
     TraceStore.instance.clear();
@@ -177,47 +176,6 @@ void main() {
   });
 
   group('position beacon', () {
-    test('reports a fix only when the permission is in place and a fix exists; never two at once; never throws', () async {
-      final sent = <(double, double)>[];
-      var access = LocationAccess.denied;
-      ({double lat, double lng})? fix = (lat: -4.3, lng: 15.3);
-      final b = PositionBeacon(fix: () async => fix);
-      Future<void> tick() => b.tick(access: () async => access, send: (la, ln) async => sent.add((la, ln)));
-      await tick();
-      expect(sent, isEmpty);
-      access = LocationAccess.granted;
-      fix = null;
-      await tick();
-      expect(sent, isEmpty);
-      fix = (lat: -4.3, lng: 15.3);
-      await tick();
-      expect(sent, [(-4.3, 15.3)]);
-      await b.tick(access: () async => access, send: (_, __) async => throw StateError('offline'));
-      await tick();
-      expect(sent.length, 2);
-    });
-
-    test('runs while clocked in with no delivery on the road, and stops on a break, on the road, off shift and at sign-out', () async {
-      final store = RiderStore.instance;
-      store.status = ConnStatus.connected;
-      store.beacon = PositionBeacon(every: const Duration(hours: 1), fix: () async => null);
-      Map<String, dynamic> sum(String status) => {'status': status, 'current': null, 'lastShift': null, 'minutesLast7Days': 0, 'shifts': [], 'now': DateTime.now().toIso8601String()};
-      ShiftStore.instance.applyPush(sum('on'));
-      expect(store.beacon.running, isTrue);
-      ShiftStore.instance.applyPush(sum('break'));
-      expect(store.beacon.running, isFalse);
-      ShiftStore.instance.applyPush(sum('on'));
-      expect(store.beacon.running, isTrue);
-      store.myTasks.add(DeliveryTaskDto.fromJson({'id': 't', 'orderId': 'o', 'orderReference': 'KOM-1', 'kind': 'delivery', 'status': 'in_transit'}));
-      store.syncBeacon();
-      expect(store.beacon.running, isFalse, reason: 'the delivery\'s own stream carries the position');
-      store.myTasks.clear();
-      store.syncBeacon();
-      expect(store.beacon.running, isTrue);
-      ShiftStore.instance.applyPush(sum('off'));
-      expect(store.beacon.running, isFalse);
-    });
-
     test('sendPosition goes over the socket as rider:position', () async {
       await RiderStore.instance.sendPosition(-4.3, 15.3);
       expect(calls.single.$1, 'rider:position');

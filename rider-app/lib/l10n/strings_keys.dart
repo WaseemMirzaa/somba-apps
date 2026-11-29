@@ -149,6 +149,9 @@ extension StringsKeys on Strings {
   String get notificationsNone => t('notifications_none');
   String get bgTitle => t('bg_title');
   String get bgText => t('bg_text');
+  String get shiftBgTitle => t('shift_bg_title');
+  String get shiftBgText => t('shift_bg_text');
+  String get shiftBgChannel => t('shift_bg_channel');
   String get locTitle => t('loc_title');
   String get locIntro => t('loc_intro');
   String get locPointScreen => t('loc_point_screen');
