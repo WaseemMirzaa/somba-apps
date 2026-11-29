@@ -33,6 +33,7 @@ import {
   stampTask,
 } from './demo-flow';
 import { orderTypeSpecs } from './demo-orders';
+import { roundSpecs } from './demo-rider-round';
 import { afterSaleSpecs, seedStoreSwitches, topUpForAfterSale } from './demo-aftersale';
 import { EXTRA_ADDRESSES, EXTRA_BOOK } from './demo-customers-data';
 import type { DemoAddress } from './demo-customers-data';
@@ -214,7 +215,7 @@ const shipping = (key: AddrKey, areaId: string) => {
   });
 };
 
-const signature = (
+export const signature = (
   items: { productId: string; variant: string; qty: number }[],
 ) =>
   items
@@ -296,7 +297,7 @@ export async function seedCommerce(ctx: DemoCtx): Promise<void> {
   // ── orders, oldest first so the wallet history reads in order ──────────────────
   const driver = new Driver(ctx);
   await topUpForAfterSale(ctx);
-  const all = [...orderSpecs(), ...orderTypeSpecs(), ...afterSaleSpecs(), ...customerSpecs()];
+  const all = [...orderSpecs(), ...orderTypeSpecs(), ...afterSaleSpecs(), ...customerSpecs(), ...roundSpecs()];
   const skippedExpress = all.filter((s) => s.express && !ctx.expressOn);
   const mm = mobileMoneyUsable(ctx);
   // The sandbox provider confirms a charge by itself after a moment; the demo settles its mobile-money orders by hand (an awaiting-payment

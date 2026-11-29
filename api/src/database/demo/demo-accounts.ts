@@ -244,6 +244,13 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     { hub: 'main', phone: '+243 900 000 131' },
   ),
   a(
+    'rider.two',
+    'Demo Rider Two',
+    'rider',
+    'Second rider of Entrepôt Kinshasa, mid-round: deliveries open, a bag to fill, ready pickups near the stop (return-trip pickups, trace history, incentives).',
+    { hub: 'main', phone: '+243 900 000 133' },
+  ),
+  a(
     'warehouse.maluku',
     'Demo Maluku Supervisor',
     'warehouse_staff',

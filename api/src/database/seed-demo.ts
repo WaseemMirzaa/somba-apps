@@ -51,6 +51,7 @@ import { seedCommerce } from './demo/demo-commerce';
 import { seedEngagement } from './demo/demo-engagement';
 import { seedAdminQueues } from './demo/demo-admin';
 import { seedBilingual } from './demo/demo-bilingual';
+import { seedRiderMilestone } from './demo/demo-rider-milestone';
 import { frOf, variantsFr } from './demo/demo-texts';
 import type { DemoCtx } from './demo/demo-ctx';
 
@@ -438,6 +439,8 @@ async function main(app: INestApplicationContext) {
   await seedCommerce(ctx);
   await seedEngagement(ctx);
   await seedAdminQueues(ctx);
+  // The rider milestone: trace history, a mid-round rider with pickups near, the demo warehouse's rules, a fortnight of incentive lines.
+  await seedRiderMilestone(ctx);
   // Every record in both languages (and the French the first run of an older seed never wrote).
   await seedBilingual(ctx);
 

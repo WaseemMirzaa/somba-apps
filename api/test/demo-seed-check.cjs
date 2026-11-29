@@ -836,6 +836,137 @@ const list = (r) => (Array.isArray(data(r)) ? data(r) : Array.isArray(data(r)?.i
     }
   }
 
+  // ── Rider milestone (R6): trace history, return-trip pickups, per-parcel incentives ──
+  section('Rider milestone: trace, return trip, incentives');
+  if (S['rider.two'] && S['warehouse.supervisor'] && S['rider'] && S['admin.finance']) {
+    const two = S['rider.two'], sup = S['warehouse.supervisor'].sock, fin = S['admin.finance'].sock;
+    const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+    // Trace: the rider's own History, a task's timeline, a rider over a period.
+    const hist = data(await req(two.sock, 'rider:history', { limit: 100, types: ['picked_up', 'delivered', 'scanned_in', 'failed'] }));
+    const rows = hist?.items ?? [];
+    ok(rows.length >= 15, `rider.two: History has rows (${rows.length})`);
+    ok(rows.some((r) => r.type === 'delivered') && rows.some((r) => r.type === 'scanned_in') && rows.some((r) => r.type === 'picked_up'), 'rider.two: History has pickups, scan-ins and deliveries');
+    ok(rows.every((r) => !r.backfilled) && rows.some((r) => r.lat != null && r.lng != null), 'History rows are written by the live code (none rebuilt) and carry a place');
+    const spread = new Set(rows.map((r) => String(r.at).slice(0, 10))).size;
+    ok(spread >= 3, `History reads like a week: ${spread} different days`);
+    ok(rows.every((r, i) => i === 0 || new Date(rows[i - 1].at) >= new Date(r.at)), 'History is newest first');
+    ok(!!data(await req(S['rider'].sock, 'rider:history', { limit: 5 }))?.items?.length, 'rider: History has rows');
+    // A leg that changed hands: the first rider lost it, the second got it (the three legs handed to the mid-round rider).
+    const handed = data(await req(sup, 'trace:list', { riderId: S['rider'].user.id, from: day(2), to: day(0), types: ['unassigned'], limit: 20 }));
+    ok((handed?.items ?? []).length >= 3 && handed.items.every((r) => r.nextRiderName === 'Demo Rider Two'), `trace: a reassignment (${(handed?.items ?? []).length} hand-overs from Demo Rider to Demo Rider Two)`);
+    let timeline = [];
+    for (const h of handed?.items ?? []) {
+      const line = data(await req(sup, 'trace:list', { taskId: h.taskId }));
+      const items = line?.items ?? [];
+      ok(items.every((r, i, a) => i === 0 || new Date(a[i - 1].at) <= new Date(r.at)), `the timeline of ${h.orderReference} is in order`);
+      if (items.some((r) => r.type === 'picked_up')) timeline = items.map((r) => r.type);
+    }
+    ok(timeline[0] === 'assigned' && timeline.includes('unassigned') && timeline.includes('in_transit'), `trace timeline of a handed-over leg: ${timeline.join(' > ')}`);
+    const week = data(await req(sup, 'trace:list', { riderId: two.user.id, from: day(14), to: day(0), limit: 200 }));
+    ok((week?.items ?? []).length >= 30, `warehouse: a rider's fortnight has rows (${(week?.items ?? []).length})`);
+    const failedRows = data(await req(sup, 'trace:list', { riderId: S['rider'].user.id, from: day(60), to: day(0), types: ['failed'], limit: 20 }));
+    ok((failedRows?.items ?? []).length >= 1, 'trace: a failed attempt is on the ledger');
+
+    // The rider is mid-round: open deliveries, a bag, on shift, a place.
+    const open = list(await req(two.sock, 'rider:tasks', {})).filter((t) => ['assigned', 'picked_up', 'in_transit'].includes(t.status));
+    ok(open.length === 3 && open.every((t) => t.kind === 'delivery') && open.filter((t) => t.status === 'in_transit').length === 2 && open.some((t) => t.status === 'assigned'), `rider.two: mid-round, ${open.length} open deliveries (two on the road, one to collect)`);
+    const asg = data(await req(two.sock, 'rider:assignment', {}));
+    ok(asg?.bag && asg.bag.load >= 5 && asg.bag.load < asg.bag.capacity && asg.bag.capacity === 12, `rider.two: bag ${asg?.bag?.label}`);
+    const shift = data(await req(two.sock, 'shift:mine', {}));
+    ok(shift?.status === 'on', 'rider.two: clocked in (a shift older than 16 hours is closed by the server: tap Start shift in the app)');
+    const riders = list(await req(sup, 'warehouse:riders', {}));
+    const r2 = riders.find((r) => r.name === 'Demo Rider Two');
+    ok(r2 && r2.lastLat != null && r2.lastLng != null && r2.lastPositionAt && r2.bagCapacity === 12, 'warehouse: the Riders page knows where Demo Rider Two is and the bag');
+
+    // Return trip: the suggestions list the near ready pickups, none outside 3 km.
+    const sug = data(await req(sup, 'warehouse:pickupSuggestions', {}));
+    const mineSug = (sug?.riders ?? []).find((x) => x.riderName === 'Demo Rider Two');
+    ok(!!mineSug && mineSug.pickups.length >= 1, `Suggested pickups: ${mineSug?.pickups?.length ?? 0} for Demo Rider Two (bag ${mineSug?.bag})`);
+    ok((mineSug?.pickups ?? []).every((p) => p.km <= 3 && p.boxes >= 1), `every suggestion is within 3 km (${(mineSug?.pickups ?? []).map((p) => `${p.sellerName ?? p.kind} ${p.km} km`).join(', ')})`);
+    ok((mineSug?.pickups ?? []).filter((p) => p.kind === 'pickup').length >= 2 && mineSug.pickups.some((p) => /Ndolo/.test(p.sellerName ?? '')), 'seller pickups are suggested, the nearest from the store beside the last stop');
+    ok(!(mineSug?.pickups ?? []).some((p) => /Limete Grossiste/.test(p.sellerName ?? '')), 'the Limete store (ready, outside the radius) is not suggested');
+    // The seed runs once: three hours later the shared position is stale and the stop of the open legs carries the scenario.
+    const later = data(await req(sup, 'warehouse:pickupSuggestions', { asOf: new Date(Date.now() + 3 * 3600000).toISOString() }));
+    const laterSug = (later?.riders ?? []).find((x) => x.riderName === 'Demo Rider Two');
+    ok((laterSug?.pickups ?? []).length >= 1 && laterSug.pickups.every((p) => p.from === 'last_stop' && p.km <= 3), `three hours later (stale position): ${laterSug?.pickups?.length ?? 0} suggestion(s) from the last stop`);
+    const modal = data(await req(sup, 'warehouse:pickupSuggestions', { riderId: two.user.id }));
+    ok(modal?.riders?.[0]?.riderId === two.user.id, 'the suggestions can be asked for one rider');
+    // The assign modal: a far ready pickup still shows a distance to every rider.
+    const queue = data(await req(sup, 'logistics:queue', { status: 'open', limit: 200 }))?.tasks ?? [];
+    const readyPickups = queue.filter((t) => t.kind === 'pickup' && t.status === 'unassigned' && t.readyAt);
+    ok(readyPickups.length >= 4, `ready, unassigned seller pickups wait at the desk (${readyPickups.length})`);
+    const nearOne = (mineSug?.pickups ?? [])[0] && readyPickups.find((t) => t.id === mineSug.pickups[0].taskId);
+    if (nearOne) {
+      const cands = list(await req(sup, 'logistics:riders', { taskId: nearOne.id }));
+      const c2 = cands.find((r) => r.name === 'Demo Rider Two');
+      ok(c2 && typeof c2.distanceKm === 'number' && c2.distanceKm <= 3 && c2.bag && c2.onShift === true, `assign modal: Demo Rider Two is ${c2?.distanceKm} km away (${c2?.distanceFrom}), bag ${c2?.bag}`);
+    }
+    const farOne = readyPickups.find((t) => !(mineSug?.pickups ?? []).some((p) => p.taskId === t.id));
+    if (farOne) {
+      const cands = list(await req(sup, 'logistics:riders', { taskId: farOne.id }));
+      const c2 = cands.find((r) => r.name === 'Demo Rider Two');
+      ok(c2 && typeof c2.distanceKm === 'number' && c2.distanceKm > 3, `assign modal: a farther pickup is ${c2?.distanceKm} km from Demo Rider Two (outside the radius)`);
+    }
+    // The demo warehouse's own rule and rates (the platform settings are not touched).
+    if (S['warehouse.maluku']) {
+      const hs = data(await req(S['warehouse.maluku'].sock, 'hubSettings:get', {}));
+      ok(hs?.autoAssignRule === 'near_rider' && hs?.returnTripRadiusKm === 3 && hs?.ratePickupUsd === 0.5 && hs?.rateDeliveryUsd === 1, `demo warehouse: rule ${hs?.autoAssignRule}, radius ${hs?.returnTripRadiusKm} km, rates ${hs?.ratePickupUsd} / ${hs?.rateDeliveryUsd}`);
+    }
+    if (S['warehouse.manager']) {
+      const hs = data(await req(S['warehouse.manager'].sock, 'hubSettings:get', {}));
+      ok(hs?.autoAssignRule === 'least_busy' && hs?.ratePickupUsd == null, 'the real warehouse keeps its own settings (least busy, the platform rates)');
+    }
+
+    // Incentives: the lines, by period, point at real trace rows.
+    const pay = data(await req(fin, 'riderPay:list', { period: day(9) }));
+    const last = data(await req(fin, 'riderPay:list', { period: day(0) }));
+    ok(pay?.riders?.length >= 2 && pay.riders.every((r) => r.status === 'paid'), `Rider pay, last week: ${pay?.riders?.length} riders, all paid`);
+    ok(last?.riders?.length >= 2 && last.riders.some((r) => r.pendingUsd > 0), `Rider pay, this week: pending lines for ${last?.riders?.length} riders`);
+    const lines = data(await req(fin, 'riderPay:list', { riderId: two.user.id, period: day(9), limit: 100 }));
+    ok((lines?.lines ?? []).length >= 3 && lines.lines.every((l) => l.status === 'paid' && /^MP-/.test(l.paidRef ?? '')), `last week lines of rider.two: paid with a reference (${(lines?.lines ?? []).length} lines)`);
+    const thisWeek = [];
+    for (const who of [S['rider'], two]) {
+      const r = data(await req(fin, 'riderPay:list', { riderId: who.user.id, period: day(0), limit: 200 }));
+      thisWeek.push(...(r?.lines ?? []));
+    }
+    ok(thisWeek.some((l) => l.status === 'pending'), 'this week: pending lines');
+    const voided = thisWeek.filter((l) => l.status === 'voided');
+    ok(voided.length === 1 && (voided[0].voidReason ?? '').length >= 3, `one voided line with a reason ("${(voided[0]?.voidReason ?? '').slice(0, 40)}...")`);
+    // Every line points at a real seeded trace row of that rider and leg (a scan-in for a pickup, a delivery for a delivery).
+    let bad = 0, checked = 0;
+    for (const who of [S['rider'], two]) {
+      const traced = [];
+      let page = null;
+      for (let n = 0; n < 8; n++) {
+        const r = data(await req(sup, 'trace:list', { riderId: who.user.id, from: day(21), to: day(0), types: ['scanned_in', 'delivered'], limit: 200, ...(page ? { cursor: page } : {}) }));
+        traced.push(...(r?.items ?? []));
+        page = r?.nextCursor;
+        if (!page) break;
+      }
+      const mine = [];
+      for (const per of [day(9), day(0)]) mine.push(...(data(await req(fin, 'riderPay:list', { riderId: who.user.id, period: per, limit: 200 }))?.lines ?? []));
+      for (const l of mine) {
+        checked++;
+        if (!traced.some((r) => r.orderReference === l.orderReference && (l.basis === 'pickup' ? r.type === 'scanned_in' : r.type === 'delivered'))) bad++;
+      }
+    }
+    ok(checked >= 30 && bad === 0, `every earnings line (${checked} checked) matches a scan-in or delivery row of its rider (${bad} without)`);
+    // The rider's own view works (the app shows the card only while incentives are on): last week paid, this week pending.
+    const lastE = data(await req(two.sock, 'rider:earnings', { period: day(9), limit: 50 }));
+    const mineE = data(await req(two.sock, 'rider:earnings', { limit: 50 }));
+    ok(lastE?.periodTotals?.paidUsd > 0 && lastE.periodTotals.pendingUsd === 0 && (lastE.lines ?? []).every((l) => l.status === 'paid' && l.paidRef), `rider.two: last week $${lastE?.periodTotals?.paidUsd} paid`);
+    ok(mineE?.week?.pendingUsd > 0 && (mineE.lines ?? []).length >= 1, `rider.two: this week $${mineE?.week?.pendingUsd} pending (the card shows once incentives are on; enabled: ${mineE?.enabled})`);
+    const csv = data(await req(fin, 'riderPay:export', { period: day(9) }));
+    ok(csv?.rows >= 3, 'Rider pay exports a CSV');
+    const wm = S['warehouse.manager'] ? data(await req(S['warehouse.manager'].sock, 'riderPay:list', { period: day(0) })) : null;
+    ok(!S['warehouse.manager'] || (wm && !wm.canManage), 'the warehouse manager reads rider pay (no approving)');
+    const hubOps = data(await req(fin, 'riderPay:hubRates', {}));
+    ok((hubOps?.hubs ?? []).some((h) => h.ratePickupUsd === 0.5 && h.rateDeliveryUsd === 1), 'the demo warehouse shows its own per-parcel rates');
+    const sset = S['admin.super'] ? data(await req(S['admin.super'].sock, 'settings:get')) : null;
+    if (sset) console.log(`  (riderIncentivesEnabled on this server: ${sset.riderIncentivesEnabled ?? '(unset)'}; the seed never changes it)`);
+  }
+
   for (const s of Object.values(S)) s.sock.close();
   console.log(`\n${pass} passed, ${fails.length} failed`);
   if (fails.length) { console.log('Failed: ' + fails.join('; ')); process.exit(1); }

@@ -11,6 +11,7 @@ import {
   Conversation,
   ConversationMessage,
   DeliveryTask,
+  DeliveryTaskEvent,
   DeviceToken,
   Dispute,
   DisputeItem,
@@ -37,6 +38,8 @@ import {
   PayoutStatementLine,
   PrivateFile,
   RefreshToken,
+  RiderEarning,
+  RiderShift,
   Product,
   ProductQuestion,
   ProductView,
@@ -132,6 +135,8 @@ interface Ids {
   cms: string[];
   payouts: string[];
   payments: string[];
+  /** Per-parcel incentive lines of demo riders, of demo legs or of the demo warehouse (the audit lines about them go too). */
+  earnings: string[];
   notifications: string[];
 }
 
@@ -321,6 +326,11 @@ async function collect(ds: DataSource): Promise<Ids> {
     ['orderId', ids.orders],
     ['userId', ids.users],
   ]);
+  ids.earnings = await col(RiderEarning, 'id', [
+    ['riderId', ids.users],
+    ['taskId', ids.tasks],
+    ['hubId', ids.hubs],
+  ]);
   // The notices about all of the above (their translations are keyed by the notice id).
   ids.notifications = [];
   const noticeIds = entityIds(ids);
@@ -355,6 +365,7 @@ const entityIds = (i: Ids) =>
     ...i.cms,
     ...i.payouts,
     ...i.payments,
+    ...i.earnings,
     ...i.notifications,
   ]);
 
@@ -554,6 +565,27 @@ function steps(i: Ids): Step[] {
     { label: 'parcels', entity: Parcel, terms: [['id', i.parcels]] },
     { label: 'parcel_group_orders', entity: ParcelGroupOrder, terms: [['orderId', i.orders], ['groupId', i.groups]] },
     { label: 'parcel_groups', entity: ParcelGroup, terms: [['id', i.groups]] },
+    // The trace ledger and the incentive lines point at legs, riders and warehouses of the demo only (nothing here is matched by date).
+    {
+      label: 'rider_earnings',
+      entity: RiderEarning,
+      terms: [
+        ['id', i.earnings],
+        ['riderId', i.users],
+        ['taskId', i.tasks],
+        ['hubId', i.hubs],
+      ],
+    },
+    {
+      label: 'delivery_task_events',
+      entity: DeliveryTaskEvent,
+      terms: [
+        ['taskId', i.tasks],
+        ['riderId', i.users],
+        ['hubId', i.hubs],
+      ],
+    },
+    { label: 'rider_shifts', entity: RiderShift, terms: [['riderId', i.users]] },
     { label: 'delivery_tasks', entity: DeliveryTask, terms: [['id', i.tasks]] },
     {
       label: 'transfer_runs',
