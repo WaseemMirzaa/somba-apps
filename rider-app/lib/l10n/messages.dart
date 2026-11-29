@@ -160,6 +160,7 @@ const Map<String, (String, String)> kMessages = {
   'work_success_rate': ('Success rate', 'Taux de réussite'),
   'work_by_kind': ('Completed by type', 'Terminées par type'),
   'work_salary_note': ('You are paid a salary by KOMORIKO. These numbers show your work, not your pay.', 'Vous êtes salarié de KOMORIKO. Ces chiffres montrent votre travail, pas votre paie.'),
+  'work_salary_note_bonus': ('Your salary is paid by KOMORIKO; the parcel bonus above is paid on top.', 'Votre salaire est versé par KOMORIKO ; la prime par colis ci-dessus s’y ajoute.'),
   'delivered': ('Delivered', 'Livrées'),
   'in_progress': ('In progress', 'En cours'),
   'notifications': ('Notifications', 'Notifications'),

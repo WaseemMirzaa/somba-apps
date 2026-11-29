@@ -105,7 +105,7 @@ class _WorkScreenState extends State<WorkScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        s.workSalaryNote,
+                        store.incentivesEnabled ? s.workSalaryNoteBonus : s.workSalaryNote,
                         key: const ValueKey('work-salary-note'),
                         style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4),
                       ),
@@ -163,7 +163,7 @@ class _HistoryCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(s.historyTitle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
         const SizedBox(height: 10),
-        if (h.entries.isEmpty && h.loading)
+        if (h.entries.isEmpty && (h.loading || h.waiting))
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4))))
         else if (h.entries.isEmpty && h.loadError != null)
           Row(children: [

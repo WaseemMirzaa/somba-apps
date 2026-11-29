@@ -91,6 +91,31 @@ void main() {
       expect(st.entries.length, 3);
       expect(st.loadError, isNotNull);
     });
+
+    test('a read asked for before the socket is ready is held, not sent (the server refuses it as "Riders only.") and not an error; `ready` makes it', () async {
+      final st = TraceStore.instance;
+      RiderStore.instance.transport = null; // the real socket: not connected yet
+      RiderStore.instance.status = ConnStatus.connecting;
+      var sent = 0;
+      await st.load();
+      expect(sent, 0);
+      expect(st.waiting, isTrue);
+      expect(st.loadError, isNull);
+      expect(st.loaded, isFalse);
+      // The socket is verified: the held read goes out (a test transport stands in for the socket).
+      RiderStore.instance.transport = (e, b) async {
+        sent++;
+        return {'items': [_row('1', 'delivered')], 'nextCursor': null};
+      };
+      st.onSocketReady();
+      await Future<void>.delayed(Duration.zero);
+      expect(sent, 1);
+      expect(st.waiting, isFalse);
+      expect(st.entries.map((e) => e.id), ['1']);
+      expect(st.loadError, isNull);
+      st.onSocketReady();
+      expect(sent, 1, reason: 'nothing is held any more');
+    });
   });
 
   group('Work screen', () {
