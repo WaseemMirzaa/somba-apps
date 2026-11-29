@@ -118,7 +118,8 @@ export class PayoutsService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly emitter: RealtimeEmitter,
     @InjectRepository(PayoutStatementLine) private readonly statementLines: Repository<PayoutStatementLine>,
-    @Optional() private readonly payments: PaymentsService | null = null,
+    /** `@Inject(PaymentsService)` explicitly: a `PaymentsService | null` union erases the type Nest injects by, so without it pawaPay callbacks never reached seller payouts. */
+    @Optional() @Inject(PaymentsService) private readonly payments: PaymentsService | null = null,
     @Optional() @Inject(PAWAPAY_CLIENT) private readonly pawapay: PawapayClient | null = null,
   ) {}
 
