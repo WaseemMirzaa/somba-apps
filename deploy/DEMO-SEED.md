@@ -60,7 +60,7 @@ If you switch on the platform rule "staff two-factor required" while the demo ha
 
 ## What it creates
 
-- **43 accounts**: 18 customers (ten from before, eight more that look like real people, see "Customer app: what each demo customer can show"), 6 admins (one per department plus the super admin), warehouse manager, supervisor and operator, a rider, a supervisor and a rider for a second demo warehouse, 8 store owners and 5 team members of store A.
+- **44 accounts**: 18 customers (ten from before, eight more that look like real people, see "Customer app: what each demo customer can show"), 6 admins (one per department plus the super admin), warehouse manager, supervisor and operator, two riders (one of them mid-round), a supervisor and a rider for a second demo warehouse, 8 store owners and 5 team members of store A.
 - **8 stores** and **45 listings** in every state, in 8 categories, with **114 pictures** (about 7.4 MB: Unsplash photos, drawn logos and drawn customer avatars, credits in `deploy/demo/images/CREDITS.md`).
 - **About 120 orders** (all of them with express delivery and a mobile-money sandbox on; fewer without, see "Customer app: what each demo customer can show") in every state, with their legs, riders and warehouse scans, wallet payments, refunds, returns, an exchange, a replacement, a dispute, 16 reviews (8 with photos), questions, chats (with photos), support tickets, a payout, campaigns, a flash sale, promo codes, banners, fraud alerts, warehouse incidents and stock. Twelve of them are the "orders to process" of the next section: work waiting for each active store, a split delivery and a failed attempt.
 - A second warehouse, **Entrepôt Maluku (démo)**, that serves only the commune of Maluku, so one order can travel between two warehouses. It is the only change near real routing: a real customer pinned in Maluku would be routed to it while the demo is installed.
@@ -313,7 +313,27 @@ Sign in at the web portal (`/login`) for stores, admins, warehouse and riders, a
 | `admin.support` | Tickets (3), disputes and returns (one escalated), customers. |
 | `warehouse.manager`, `.supervisor`, `.operator` | Desk with open parcels, custody, transfer runs, returns, incidents (3), bins and stock ledger, settings, analytics (manager). |
 | `rider` | Assigned pickups and deliveries. The delivery code is on the customer's order screen. |
+| `rider.two` | A rider mid-round: see "Rider milestone" below. |
 | `warehouse.maluku`, `rider.maluku` | The demo warehouse and its rider: the Maluku order arrives here. |
+
+### Rider milestone: trace, return-trip pickups, per-parcel incentives
+
+The demo also carries a fortnight of rider history and a rider in the middle of a round, so the three rider features can be tried at once. Everything hangs on demo accounts, the demo warehouse or demo orders and goes with `seed-demo.sh remove --yes` (the trace rows, the incentive lines and their audit lines, the shift, the demo warehouse's rule and rates).
+
+| Login | What to try | Where |
+|---|---|---|
+| `rider.two` (Demo Rider Two) | **History**: about 90 rows over the last weeks (pickups, scan-ins, deliveries), each with a time and a place. **Round**: three open deliveries (two on the road, one to collect), bag about 9/12, a shift already started, last seen at Kasa-Vubu. **Earnings** (once incentives are on, see below): last week paid with a reference, this week pending. | Rider app: Work screen (History, Earnings), Deliveries (To pick up / To deliver, Nearest first, round map, bag) |
+| `rider` | The same History and Earnings, plus the open legs of the older scenarios. One of the legs it first held was handed over to `rider.two` (see the trace of any of the three round orders). | Rider app: Work screen |
+| `warehouse.supervisor` / `warehouse.manager` | **Suggested pickups** for Demo Rider Two: the ready pickups of Ndolo Électro (0.4 km), a customer return near the stop and Maison Kinshasa (2.8 km); Limete Grossiste (about 4.9 km, ready) is outside the 3 km radius and is not suggested. The **assign modal** of a ready pickup shows each rider's distance, last seen and bag. **Trace**: a task's timeline (assigned, handed over, collected, in transit, delivered, a failed attempt then the retry) and a rider's history with CSV. Press **Assign** on a suggestion to give it to the rider. | Warehouse: Riders page, Desk, task detail, rider page |
+| `admin.finance` (or `admin.super`) | **Rider pay**: last week approved and paid (one reference per rider, `MP-...`), this week pending, one line voided with a reason; approve, mark paid, void, CSV. | Admin > Finance > Rider pay |
+| `warehouse.maluku` | The demo warehouse's own rules: auto-assign rule **nearest rider** (radius 3 km), rates $0.50 per pickup and $1.00 per delivery (its override; the platform rates are not touched). | Warehouse > Settings |
+
+What to know:
+
+- **Incentives stay as the server has them.** The seed never changes global settings, so `riderIncentivesEnabled` is left as it was (off by default). The seeded lines are in Admin > Rider pay either way. **To switch incentives on:** Admin > Settings > Rider incentives (the switch, and the platform rates; use $0.50 and $1.00 to match the seeded lines, because the seeded legs belong to Entrepôt Kinshasa, which has no rate of its own). **While it is off**, riders do not see the Earnings card, nothing new is credited, and History, the trace and the suggestions all work.
+- **The nearest-rider rule only acts on the warehouse that has it and auto-assignment on.** The seed puts the rule on the demo warehouse only. Entrepôt Kinshasa (the real one, which the demo never changes) keeps its own rule: to see pickups added to a round by themselves, open Warehouse > Settings as `warehouse.manager`, choose **nearest rider** and tick **Auto-assignment**. The Suggested pickups panel works with either rule.
+- **The scenario ages.** The shared position of Demo Rider Two counts for 30 minutes; after that the stop of the rider's open legs (Kasa-Vubu) is used, so the suggestions stay. The shift is closed by the server after 16 hours: sign in as `rider.two` in the rider app and tap **Start shift** (in the app's Work screen), after which the rider app reports its own position. Pickups you assign leave the list: remove and add the demo again for a fresh start.
+- Order references of the round, in the three orders of customers `reviewer.1`, `reviewer.2` and `reviewer.3` (Kasa-Vubu, Kalamu, Bandalungwa).
 
 ### Creating accounts live (to try sign-up yourself)
 

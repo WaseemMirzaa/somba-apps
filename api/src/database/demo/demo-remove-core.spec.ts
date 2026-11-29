@@ -19,6 +19,10 @@ import {
   Payment,
   RefreshToken,
   Setting,
+  DeliveryTaskEvent,
+  RiderEarning,
+  RiderShift,
+  HubOpsSettings,
 } from '../entities';
 import { removeDemo, planRemoval } from './demo-remove-core';
 import { DEMO_HUB_NAME } from './demo-common';
@@ -377,6 +381,45 @@ describe('demo removal', () => {
     expect(res.blockers[0]).toMatch(/KOM-REAL2/);
     expect(res.deleted).toEqual([]);
     expect(await ds.getRepository(User).count()).toBe(5);
+  });
+
+  it('removes the rider milestone rows (trace ledger, incentive lines with their audit lines, shifts, the demo warehouse rule and rates) and keeps a real rider\'s', async () => {
+    const w = await world();
+    const demoHub = await ds.getRepository(Hub).findOneOrFail({ where: { name: DEMO_HUB_NAME } });
+    const demoRider = await user('rider.two@demo.komoriko.test', 'rider', 'Demo Rider Two');
+    const realRider = await user('rider@company.com', 'rider', 'Real Rider');
+    const realHub = await ds.getRepository(Hub).save(ds.getRepository(Hub).create({ name: 'Entrepôt Kinshasa', city: 'Kinshasa' }));
+    const tasks = ds.getRepository(DeliveryTask);
+    const demoTask = await tasks.save(tasks.create({ orderId: w.dOrder.id, orderReference: 'KOM-DEMO', kind: 'delivery', status: 'delivered', riderId: demoRider.id, hubId: realHub.id }));
+    const events = ds.getRepository(DeliveryTaskEvent);
+    const row = (taskId: string, orderId: string, ref: string, riderId: string | null, hubId: string | null, type: DeliveryTaskEvent['type']) =>
+      events.save(events.create({ taskId, orderId, orderReference: ref, kind: 'delivery', type, riderId, hubId, parcelCount: 1, at: new Date() }));
+    const demoRows = [await row(demoTask.id, w.dOrder.id, 'KOM-DEMO', demoRider.id, realHub.id, 'assigned'), await row(demoTask.id, w.dOrder.id, 'KOM-DEMO', demoRider.id, realHub.id, 'delivered')];
+    await row('real-task', 'real-order', 'KOM-REAL', realRider.id, realHub.id, 'delivered');
+    const earnings = ds.getRepository(RiderEarning);
+    const line = (traceEventId: string, riderId: string, taskId: string, ref: string) =>
+      earnings.save(earnings.create({ riderId, hubId: realHub.id, traceEventId, taskId, orderReference: ref, kind: 'delivery', basis: 'delivery', parcels: 1, rateUsd: 1, amountUsd: 1, status: 'paid', periodStart: new Date(), periodEnd: new Date(), earnedAt: new Date() }));
+    const demoLine = await line(demoRows[1].id, demoRider.id, demoTask.id, 'KOM-DEMO');
+    await line('real-event', realRider.id, 'real-task', 'KOM-REAL');
+    await ds.getRepository(AuditLog).save(ds.getRepository(AuditLog).create({ actor: 'Real Finance', role: 'admin_finance', action: 'rider.pay.paid', entity: 'rider_earning', entityId: demoLine.id, detail: '1 line(s) · $1.00 · ref MP-1' }));
+    await ds.getRepository(AuditLog).save(ds.getRepository(AuditLog).create({ actor: 'Real Finance', role: 'admin_finance', action: 'rider.pay.paid', entity: 'rider_earning', entityId: 'real-line', detail: 'real' }));
+    const shifts = ds.getRepository(RiderShift);
+    await shifts.save(shifts.create({ riderId: demoRider.id, openRiderId: demoRider.id, hubId: realHub.id, startedAt: new Date(), breakMinutes: 0 }));
+    await shifts.save(shifts.create({ riderId: realRider.id, openRiderId: realRider.id, hubId: realHub.id, startedAt: new Date(), breakMinutes: 0 }));
+    const ops = ds.getRepository(HubOpsSettings);
+    await ops.save(ops.create({ hubId: demoHub.id, autoAssignRule: 'near_rider', ratePickupUsd: 0.5, rateDeliveryUsd: 1 }));
+    await ops.save(ops.create({ hubId: realHub.id, autoAssignRule: 'least_busy' }));
+
+    const plan = await planRemoval(ds);
+    const counted = Object.fromEntries(plan.counts);
+    expect([counted['delivery_task_events'], counted['rider_earnings'], counted['rider_shifts']]).toEqual([2, 1, 1]);
+    const res = await removeDemo(ds, { yes: true, uploadDir: dirs.up, privateDir: dirs.priv });
+    expect(res.blockers).toEqual([]);
+    expect((await events.find()).map((e) => e.orderReference)).toEqual(['KOM-REAL']);
+    expect((await earnings.find()).map((l) => l.orderReference)).toEqual(['KOM-REAL']);
+    expect((await shifts.find()).map((x) => x.riderId)).toEqual([realRider.id]);
+    expect((await ops.find()).map((x) => x.hubId)).toEqual([realHub.id]); // the demo warehouse's rule and rates went with it; the real warehouse keeps its row
+    expect((await ds.getRepository(AuditLog).find()).map((a) => a.detail)).toEqual(['real']);
   });
 
   it('refuses while a real delivery uses the demo warehouse', async () => {
