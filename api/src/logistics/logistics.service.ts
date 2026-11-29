@@ -290,9 +290,15 @@ export class LogisticsService {
 
   /** After a leg was given to a rider: the same-kind legs of its sibling orders go to that rider too (the boxes are the same boxes). */
   private async giveSiblings(task: DeliveryTask, rider: Pick<User, 'id' | 'name'>, actor: Actor, opts: { quiet?: boolean } = {}): Promise<number> {
+    const sibs = (await this.siblingLegsOf(task)).filter((sib) => !(sib.status === 'assigned' && sib.riderId === rider.id));
+    // Auto-assignment never overfills a bag: when the siblings would not fit with what the rider carries (the lead leg counts already),
+    // give none of them (the boxes stay together) and leave them for the desk. Staff assigning by hand are warned, never blocked.
+    if (sibs.length && actor.id === LogisticsService.AUTO_ACTOR.id && this.returnTrip && this.hubOps && task.hubId) {
+      const ops = await this.hubOps.ops(task.hubId);
+      if (!(await this.returnTrip.withRoomFor(sibs, [rider], ops)).length) return 0;
+    }
     let given = 0;
-    for (const sib of await this.siblingLegsOf(task)) {
-      if (sib.status === 'assigned' && sib.riderId === rider.id) continue;
+    for (const sib of sibs) {
       try {
         await this.giveTo(sib, rider, actor, { quiet: opts.quiet });
         given++;
@@ -1517,11 +1523,14 @@ export class LogisticsService {
       if (!ops.autoAssign || !isWorkingNow(ops, at)) return null;
       // Under `near_rider` a seller pickup waits for "Package Ready" too (the sweep and `markSellerReady` give it out then).
       if (!isReadyToAssign(task, ops.autoAssignRule)) return null;
-      const near = usesNearRider(task, ops.autoAssignRule) && this.returnTrip ? await this.returnTrip.nearestFor(task, ops, at).catch(() => null) : null;
-      // Nobody near: the least busy rider, as before, but never one whose bag is full (a pickup nobody can carry waits for the desk).
+      // Never over the bag, for ANY leg kind that carries boxes (return_to_seller included): the leg and its sibling legs must fit together,
+      // else the whole group stays unassigned for the desk (no error).
+      const group = [task, ...(this.returnTrip ? await this.siblingLegsOf(task).catch(() => []) : [])];
+      const near = usesNearRider(task, ops.autoAssignRule) && this.returnTrip ? await this.returnTrip.nearestFor(task, ops, at, group).catch(() => null) : null;
+      // Nobody near: the least busy rider with room, as before (a leg nobody can carry waits for the desk).
       const fallback = async () => {
         const all = await this.candidatesFor(task);
-        return pickLeastBusy(usesNearRider(task, ops.autoAssignRule) && this.returnTrip ? await this.returnTrip.withRoom(task, all, ops, at) : all);
+        return pickLeastBusy(this.returnTrip ? await this.returnTrip.withRoomFor(group, all, ops, at) : all);
       };
       const rider = near ? { id: near.rider.id, name: near.rider.name } : await fallback();
       if (!rider) return null;
@@ -1567,6 +1576,8 @@ export class LogisticsService {
       let firstId: string | null = null;
       for (const c of await this.returnTrip.pickupsFor(state, ops, anchor)) {
         try {
+          // The pickup and its sibling legs go together or not at all: when they would overflow the bag, leave the group for the desk.
+          if (!(await this.returnTrip.withRoomFor([c.task, ...(await this.siblingLegsOf(c.task))], [rider], ops, at)).length) continue;
           const first = await this.giveTo(c.task, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR, { onlyUnassigned: true, quiet: true });
           firstId ??= first.id;
           count += 1 + (await this.giveSiblings(first, { id: rider.id, name: rider.name }, LogisticsService.AUTO_ACTOR, { quiet: true }));

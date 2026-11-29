@@ -409,7 +409,7 @@ It changes the choice of rider for two kinds only, `pickup` (seller packages) an
 `returnTripRadiusKm` (default 3, 0.5..50) and with room for the leg's boxes in their bag (`bagCapacity` by vehicle type; 12 for a bicycle, scooter,
 motorbike or other, 40 car, 200 van or truck, 12 for a rider with no vehicle record). Nobody qualifies: the least busy rider with room. A seller pickup
 also waits for the seller's "Package Ready" (`readyAt`) under this rule; `markSellerReady` then gives it out. Express, transfers and customer deliveries are
-untouched (`least_busy`). The warehouse still decides: riders never claim from a pool. `hubSettings:get/update` carry `returnTripRadiusKm` and
+untouched (`least_busy`), but since R7 / F2 **every** auto-assigned leg kind (`return_to_seller` and `replacement_delivery` included) only goes to a rider with room in the bag, and a leg with its siblings is given together or not at all; with no room it stays for the desk (`docs/contracts/return-trip-pickups.md` 3a). The warehouse still decides: riders never claim from a pool. `hubSettings:get/update` carry `returnTripRadiusKm` and
 `bagCapacity` (`{ bicycle, scooter, motorbike, car, van, truck, other }`, a patch may name only the types it changes). Full rules, the trigger after a
 rider's last customer leg, the sweep step `return_trip`, `warehouse:pickupSuggestions`, the extra fields of `logistics:riders` / `warehouse:riders` /
 `rider:assignment` / `rider:tasks`, the rider notice and the errors: `docs/contracts/return-trip-pickups.md`.

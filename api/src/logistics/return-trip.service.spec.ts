@@ -112,6 +112,79 @@ describe('return-trip pickups', () => {
     await ds.destroy();
   });
 
+  // ── R7 / F2: the bag is never overfilled by ANY auto-assigned leg kind ──────────
+  describe('bag capacity on every auto-assigned leg kind', () => {
+    const KINDS: DeliveryKind[] = ['return_to_seller', 'replacement_delivery', 'delivery', 'pickup', 'return_pickup', 'express'];
+    const fill = async (riderId: string, n: number) => {
+      for (let i = 0; i < n; i++) await mkTask({ kind: 'delivery', status: 'assigned', riderId, fromHubId: hub.id, toHubId: null });
+    };
+    const leg = (kind: DeliveryKind, over: Partial<DeliveryTask> = {}) => mkTask({ kind, readyAt: new Date(NOW.getTime() - 600_000), fromHubId: hub.id, ...over });
+    /** A service whose parcel labels say orders `a` and `b` are siblings (one label set). */
+    const withSiblings = (pairs: Record<string, string[]>) =>
+      new LogisticsService(ds.getRepository(DeliveryTask), ds.getRepository(Order), ds.getRepository(OrderItem), ds.getRepository(Hub), ds.getRepository(User), ds.getRepository(Seller), ds.getRepository(Product), ds.getRepository(AuditLog), {} as never, {} as never, notif as never, emitter as never, undefined, undefined, settings, { siblingOrderIds: async (id: string) => pairs[id] ?? [] } as never, undefined as never, trip);
+
+    for (const rule of ['least_busy', 'near_rider'] as const) {
+      for (const kind of KINDS) {
+        it(`${rule}: a ${kind} leg is not given to a rider whose bag is full, and goes to one with room`, async () => {
+          await settings.update(admin(), hub.id, { autoAssign: true, autoAssignRule: rule });
+          const full = await mkRider('Full', 0.1, { vehicle: 'bicycle' });
+          await fill(full.id, 12);
+          const t = await leg(kind, kind === 'pickup' || kind === 'return_pickup' ? { sellerId: (await mkSeller('S', 0)).id } : {});
+          expect(await logistics.autoAssign(t, NOW)).toBeNull();
+          expect((await reload(t)).status).toBe('unassigned');
+          expect(await logistics.autoAssignWaiting(NOW)).toBe(0); // the sweep neither
+          const spare = await mkRider('Spare', 0.2);
+          expect((await logistics.autoAssign(t, NOW))?.riderId).toBe(spare.id);
+        });
+      }
+    }
+
+    it('the sweep stops giving a rider return_to_seller legs once the bag is full (no 16/12)', async () => {
+      await settings.update(admin(), hub.id, { autoAssign: true });
+      const r = await mkRider('Only', null, { vehicle: 'bicycle' });
+      for (let i = 0; i < 16; i++) await leg('return_to_seller');
+      expect(await logistics.autoAssignWaiting(NOW)).toBe(12);
+      expect((await trip.bagOf(r.id, NOW)).label).toBe('12/12');
+      expect(await ds.getRepository(DeliveryTask).count({ where: { status: 'unassigned', kind: 'return_to_seller' } })).toBe(4);
+    });
+
+    it('manual assignment by staff may go over the bag (the warning stays, nothing blocks)', async () => {
+      const full = await mkRider('Full', 0.1, { vehicle: 'bicycle' });
+      await fill(full.id, 12);
+      const t = await leg('return_to_seller');
+      expect((await logistics.assign(t.id, full.id, admin())).riderId).toBe(full.id);
+      expect((await trip.bagOf(full.id, NOW)).label).toBe('13/12');
+    });
+
+    it('siblings that would overflow are not auto-given (keep boxes together): none of the group is assigned', async () => {
+      await settings.update(admin(), hub.id, { autoAssign: true });
+      const r = await mkRider('Tight', 0.1, { vehicle: 'bicycle' });
+      await fill(r.id, 11);
+      const a = await leg('delivery', { orderId: 'a' });
+      const b = await leg('delivery', { orderId: 'b' });
+      const svc = withSiblings({ a: ['b'], b: ['a'] });
+      expect(await svc.autoAssign(a, NOW)).toBeNull(); // 11 + 2 > 12: the pair stays for the desk
+      expect((await reload(a)).status).toBe('unassigned');
+      expect((await reload(b)).status).toBe('unassigned');
+      const roomy = await mkRider('Roomy', 0.2, { vehicle: 'car' });
+      expect((await svc.autoAssign(a, NOW))?.riderId).toBe(roomy.id);
+      expect((await reload(b)).riderId).toBe(roomy.id); // together
+    });
+
+    it('the return trip leaves a pickup and its siblings for the desk when they would overflow together', async () => {
+      await nearOn();
+      const r = await mkRider('Tight', 0.1, { vehicle: 'bicycle' });
+      await fill(r.id, 11);
+      const seller = await mkSeller('S', 0.3);
+      const a = await leg('pickup', { orderId: 'a', sellerId: seller.id });
+      const b = await leg('pickup', { orderId: 'b', sellerId: seller.id });
+      const svc = withSiblings({ a: ['b'], b: ['a'] });
+      expect(await svc.returnTripSweep(NOW)).toBe(0);
+      expect((await reload(a)).status).toBe('unassigned');
+      expect((await reload(b)).status).toBe('unassigned');
+    });
+  });
+
   // ── the rule near_rider ────────────────────────────────────────────────────
   describe('auto-assignment with near_rider', () => {
     it('gives a ready seller pickup to the nearest clocked-in rider within the radius', async () => {

@@ -248,21 +248,42 @@ export class ReturnTripService {
   }
 
   /** The nearest rider for a leg under `near_rider`, or null (nobody clocked in, with room, within the radius): the caller falls back to `least_busy`. */
-  async nearestFor(task: DeliveryTask, ops: HubOps, now: Date = new Date()): Promise<{ rider: RiderState; km: number; from: DistanceFrom } | null> {
+  async nearestFor(task: DeliveryTask, ops: HubOps, now: Date = new Date(), group: readonly DeliveryTask[] = [task]): Promise<{ rider: RiderState; km: number; from: DistanceFrom } | null> {
     if (!task.hubId || !NEAR_KINDS.includes(task.kind)) return null;
     const point = await this.originOf(task);
     if (!point) return null;
     const riders = (await this.statesOfHub(task.hubId, ops, now)).filter((r) => riderFits(task, r.hubId));
-    return pickNearest(point, await this.boxesOf(task), riders, ops.returnTripRadiusKm);
+    // Room for the leg AND its sibling legs together (the shared check); pickNearest then only ranks by distance.
+    const roomy = new Set((await this.withRoomFor(group, riders, ops, now)).map((r) => r.id));
+    return pickNearest(point, 0, riders.filter((r) => roomy.has(r.id)), ops.returnTripRadiusKm);
   }
 
-  /** Keep the candidates whose bag has room for this leg's boxes (the `least_busy` fallback of `near_rider` never overfills a bag). */
-  async withRoom<C extends { id: string }>(task: DeliveryTask, candidates: readonly C[], ops: HubOps, now: Date = new Date()): Promise<C[]> {
+  /**
+   * THE shared "has room" check of every auto-assignment path: keep the candidates whose bag still holds ALL of `legs` on top of what
+   * they carry now (distinct labels, so sibling legs of one label set count once; a leg with no label counts 1). Applies to every leg
+   * kind that carries boxes: return_to_seller, replacement_delivery, deliveries, pickups, return_pickup, express. A rider already
+   * carrying some of the legs is not charged for them twice.
+   */
+  async withRoomFor<C extends { id: string }>(legs: readonly DeliveryTask[], candidates: readonly C[], ops: HubOps, now: Date = new Date()): Promise<C[]> {
     if (!candidates.length) return [];
+    if (!legs.length) return [...candidates];
     const riders = await this.users.find({ where: { id: In(candidates.map((c) => c.id)) } });
-    const boxes = await this.boxesOf(task);
-    const room = new Set((await this.states(riders, ops, now)).filter((s) => s.load + boxes <= s.capacity).map((s) => s.id));
+    const states = await this.states(riders, ops, now);
+    const open = await this.tasks.find({ where: { riderId: In(riders.map((r) => r.id)), status: In([...OPEN_ON_ROAD]) } });
+    const codes = await this.codesOf([...open, ...legs]);
+    const room = new Set<string>();
+    for (const s of states) {
+      const mine = open.filter((t) => t.riderId === s.id);
+      const mineIds = new Set(mine.map((t) => t.id));
+      const all = [...mine, ...legs.filter((l) => !mineIds.has(l.id))];
+      if (bagLoad(all.map((t) => ({ codes: codes.get(t.id) ?? [] }))) <= s.capacity) room.add(s.id);
+    }
     return candidates.filter((c) => room.has(c.id));
+  }
+
+  /** Keep the candidates whose bag has room for this one leg. */
+  async withRoom<C extends { id: string }>(task: DeliveryTask, candidates: readonly C[], ops: HubOps, now: Date = new Date()): Promise<C[]> {
+    return this.withRoomFor([task], candidates, ops, now);
   }
 
   // ── waiting pickups ────────────────────────────────────────────────────────
