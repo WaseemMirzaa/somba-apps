@@ -18,6 +18,7 @@ const wh = await load("./warehouse-access.ts");
 const gateway = read("../../../api/src/incentives/incentives.gateway.ts");
 const realtime = read("../../../api/src/realtime/realtime.gateway.ts");
 const panel = read("../components/rider-pay/rider-pay-panel.tsx");
+const dialogs = read("../components/rider-pay/rider-payout-dialogs.tsx");
 const card = read("../components/rider-pay/rider-incentives-card.tsx");
 const rates = read("../components/warehouse/hub-incentive-rates.tsx");
 const adminPage = read("../app/admin/rider-pay/page.tsx");
@@ -49,8 +50,8 @@ test("only a warehouse manager reaches the read-only rider pay page", () => {
 
 test("every event the pages ask for is served by the API", () => {
   const served = [...gateway.matchAll(/@SubscribeMessage\('([^']+)'\)/g)].map((m) => m[1]);
-  const asked = [...(panel + card + rates).matchAll(/"(riderPay:[A-Za-z]+)"/g)].map((m) => m[1]).filter((e) => e !== "riderPay:updated");
-  assert.deepEqual([...new Set(asked)].sort(), ["riderPay:approve", "riderPay:export", "riderPay:hubRates", "riderPay:list", "riderPay:markPaid", "riderPay:setHubRate", "riderPay:void"]);
+  const asked = [...(panel + dialogs + card + rates).matchAll(/"(riderPay:[A-Za-z]+)"/g)].map((m) => m[1]).filter((e) => e !== "riderPay:updated");
+  assert.deepEqual([...new Set(asked)].sort(), ["riderPay:approve", "riderPay:export", "riderPay:hubRates", "riderPay:list", "riderPay:markPaid", "riderPay:payMobileMoney", "riderPay:payoutAccount", "riderPay:payouts", "riderPay:setHubRate", "riderPay:setPayoutAccount", "riderPay:void"]);
   for (const ev of asked) assert.ok(served.includes(ev), `${ev} is not served`);
   assert.match(realtime, /@SubscribeMessage\('rider:earnings'\)/);
 });
@@ -78,4 +79,25 @@ test("Settings carries the Rider incentives card, and the warehouse settings sho
   assert.match(settings, /<RiderIncentivesCard \/>/);
   assert.match(whSettings, /<HubIncentiveRates \/>/);
   assert.doesNotMatch(rates, /setHubRate|settings:set"|hubSettings:update"/);
+});
+
+test("Pay by mobile money: per rider, with a confirmation, disabled with the server's text when pawaPay is not connected; the number is masked in the table", () => {
+  assert.match(panel, /data-testid="pay-mobile-money"/);
+  assert.match(panel, /payoutBlock\(row, data\.mobileMoney, fr\)/);
+  assert.match(panel, /<PayMobileMoneyModal/);
+  assert.match(dialogs, /riderPay:payMobileMoney", \{ riderId: rider\.riderId, periodStart: periodKey \}/);
+  assert.match(dialogs, /rider\.payoutPhoneMasked/);
+  assert.match(dialogs, /Payer par mobile money/);
+  assert.match(panel, /payoutPhoneMasked/);
+  // the table shows the payout number and the payout state to finance only
+  assert.match(panel, /\.\.\.\(manage\s*\? \[/);
+  assert.doesNotMatch(whPage, /payout/i);
+});
+
+test("the full number is read only inside the finance edit dialog; adjustments and sending lines are shown", () => {
+  assert.doesNotMatch(panel, /riderPay:payoutAccount/);
+  assert.match(dialogs, /riderPay:payoutAccount/);
+  assert.match(panel, /isAdjustment\(l\)/);
+  assert.match(panel, /Ajustement/);
+  assert.match(panel, /l\.status !== "sending"/);
 });

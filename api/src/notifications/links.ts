@@ -68,6 +68,7 @@ export function linkFor(role: string | null | undefined, type: string | null | u
       if (t === 'order' || t === 'delivery') return pick(`/admin/orders/${id}`, '/admin/orders');
       if (t === 'payment') return '/admin/finance';
       if (t === 'payout') return '/admin/payouts';
+      if (t === 'rider_pay') return '/admin/rider-pay'; // a mobile-money payout to a rider failed
       if (t === 'moderation') return pick(`/admin/products/${id}`, '/admin/moderation');
       if (t === 'seller') return pick(`/admin/sellers/${id}`, '/admin/sellers');
       if (t === 'support') return pick(`/admin/support/${id}`, '/admin/support');

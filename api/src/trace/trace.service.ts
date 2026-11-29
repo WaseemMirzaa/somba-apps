@@ -203,6 +203,12 @@ export class TraceService {
     }
   }
 
+  /** Was this DELIVERED leg already reversed (a `voided` row with `meta.reversal`)? Makes a replayed decision write nothing more. */
+  async reversed(taskId: string): Promise<boolean> {
+    const rows = await this.events.find({ where: { taskId, type: 'voided' }, select: { id: true, meta: true } });
+    return rows.some((r) => parseJson<Record<string, unknown>>(r.meta, {}).reversal === true);
+  }
+
   /**
    * Listen to the ledger: `listener` is called with every row once it is written (the one hook the per-parcel incentives use, so no
    * call site has to know about them). A listener that throws is logged and ignored: it can never hold up a transition.

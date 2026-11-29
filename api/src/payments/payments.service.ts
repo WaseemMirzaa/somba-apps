@@ -109,7 +109,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PaymentsService.name);
   private orderSettled: OrderPaymentSettledHandler | null = null;
   private planSettled: PlanPaymentSettledHandler | null = null;
-  private payoutCallback: PayoutCallbackHandler | null = null;
+  /** Every owner of pawaPay payouts (sellers, riders) is asked about a payout callback; each ignores an id that is not its own. */
+  private readonly payoutCallbacks: PayoutCallbackHandler[] = [];
   private readonly manualInFlight = new Set<string>();
   private sweeper: NodeJS.Timeout | null = null;
   private readonly timers = new Set<NodeJS.Timeout>();
@@ -162,7 +163,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   registerPayoutCallbackHandler(fn: PayoutCallbackHandler) {
-    this.payoutCallback = fn;
+    this.payoutCallbacks.push(fn);
   }
 
   /** Which mobile-money provider is live ('pawapay', 'sandbox', 'manual'), or null. */
@@ -611,8 +612,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (payment) await this.reconcileOne(payment);
     } else if (target.kind === 'refunds') {
       await this.reconcileRefund(target.id);
-    } else if (this.payoutCallback) {
-      await this.payoutCallback(target.id);
+    } else {
+      for (const handler of this.payoutCallbacks) await handler(target.id);
     }
     return target;
   }

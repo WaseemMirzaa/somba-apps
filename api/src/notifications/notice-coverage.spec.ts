@@ -33,6 +33,20 @@ const BODY_CASES: Record<string, [sample: string, french: string][]> = {
     ['$12.50 for 3 parcels was paid. Reference MP-123.', 'Versement de 12,50\u00A0$ pour 3 colis. Référence MP-123.'],
     ['$0.25 for 1 parcel was paid. Reference CASH 7.', 'Versement de 0,25\u00A0$ pour 1 colis. Référence CASH 7.'],
   ],
+  '${} was sent to your mobile-money number {}. Reference {}.': [
+    ['$3.00 was sent to your mobile-money number +243 81 ••• ••78. Reference MP-RCPT-9.', '3,00\u00A0$ envoyés sur votre numéro mobile money +243 81 ••• ••78. Référence MP-RCPT-9.'],
+  ],
+  '${} will be deducted from your next payment: the delivery of {} was reversed.': [
+    ['$1.50 will be deducted from your next payment: the delivery of KOM-12 was reversed.', '1,50\u00A0$ seront déduits de votre prochain versement : la livraison de KOM-12 a été annulée.'],
+  ],
+  'The incentive for {} was cancelled: the delivery was reversed.': [['The incentive for KOM-12 was cancelled: the delivery was reversed.', 'La prime de KOM-12 a été annulée : la livraison a été annulée.']],
+  'Your payout number is now {} ({}).': [['Your payout number is now +243 81 ••• ••78 (Airtel Money).', 'Votre numéro de versement est maintenant +243 81 ••• ••78 (Airtel Money).']],
+  'Finance changed your payout number. It is now {} ({}).': [
+    ['Finance changed your payout number. It is now +243 99 ••• ••33 (Orange Money).', 'Le service financier a modifié votre numéro de versement. Il est maintenant +243 99 ••• ••33 (Orange Money).'],
+  ],
+  'Your payout number was removed.': [['Your payout number was removed.', 'Votre numéro de versement a été supprimé.']],
+  'Finance removed your payout number.': [['Finance removed your payout number.', 'Le service financier a supprimé votre numéro de versement.']],
+  '{} · {}: {}. The lines are back to approved.': [['RP-123456789 · Awa: Recipient is not reachable. The lines are back to approved.', 'RP-123456789 · Awa : Recipient is not reachable. Les lignes sont de nouveau approuvées.']],
   // Rider vehicle and compliance documents
   'Your {} was approved.': [
     ['Your driver licence was approved.', 'Votre document « permis de conduire » a été approuvé.'],

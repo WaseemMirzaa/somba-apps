@@ -781,4 +781,17 @@ export const ERROR_FR_EXACT: Record<string, string> = {
   'There are no pending lines to approve.': 'Il n’y a aucune ligne en attente à approuver.',
   'Only approved lines can be marked paid. Approve them first.': 'Seules les lignes approuvées peuvent être marquées payées. Approuvez-les d’abord.',
   'Those lines cannot be voided.': 'Ces lignes ne peuvent pas être annulées.',
+
+  // ── rider payouts by mobile money (R7 / F3) ──
+  'pawaPay is not connected. Pay by hand and mark the lines paid.': 'pawaPay n’est pas connecté. Payez à la main et marquez les lignes comme payées.',
+  "Only finance admins can see or change a rider's payout number.": 'Seuls les administrateurs financiers peuvent voir ou modifier le numéro de versement d’un livreur.',
+  'Enter a valid DRC mobile number, like +243 81 234 5678.': 'Saisissez un numéro mobile congolais valide, par exemple +243 81 234 5678.',
+  'Choose the mobile-money network of this number.': 'Choisissez le réseau mobile money de ce numéro.',
+  'Choose a valid mobile-money network.': 'Choisissez un réseau mobile money valide.',
+  'pawaPay could not tell the network of this number. Check the number.': 'pawaPay n’a pas pu reconnaître le réseau de ce numéro. Vérifiez le numéro.',
+  'This rider has no payout number. Add one here, or ask the rider to set it in the app.': 'Ce livreur n’a pas de numéro de versement. Ajoutez-en un ici, ou demandez-lui de l’indiquer dans l’application.',
+  'There are no approved lines to pay for this rider.': 'Ce livreur n’a aucune ligne approuvée à payer.',
+  'The approved lines add up to nothing: there is nothing to send. Approve more lines, or mark them paid by hand.': 'Les lignes approuvées totalisent zéro : il n’y a rien à envoyer. Approuvez d’autres lignes, ou marquez-les payées à la main.',
+  'Some of these lines changed while the payout was being made. Refresh and try again.': 'Certaines de ces lignes ont changé pendant le versement. Actualisez et réessayez.',
+  'Those lines are being paid by mobile money. Wait for the result.': 'Ces lignes sont en cours de paiement par mobile money. Attendez le résultat.',
 };

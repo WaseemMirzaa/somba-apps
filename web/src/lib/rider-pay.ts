@@ -4,7 +4,7 @@
  * Pure: no imports, so `npm test` loads it alone.
  */
 
-export type PayStatus = "pending" | "approved" | "paid" | "voided";
+export type PayStatus = "pending" | "approved" | "sending" | "paid" | "voided";
 
 /** A pay period as the server names it: `key` is the date of its Monday (`2026-11-23`). */
 export interface PayPeriod {
@@ -20,6 +20,8 @@ export interface PayTotals {
   amountUsd: number;
   pendingUsd: number;
   approvedUsd: number;
+  /** Locked in a mobile-money payout that pawaPay has not settled yet (absent from an older API). */
+  sendingUsd?: number;
   paidUsd: number;
   lines: number;
 }
@@ -32,6 +34,47 @@ export interface PayRiderRow extends PayTotals {
   hubName: string | null;
   /** `mixed` = lines at different steps. */
   status: PayStatus | "mixed";
+  /** Payout number: ALWAYS masked here (`+243 81 ••• ••78`); finance reads it in full only inside the edit dialog. Absent from an older API. */
+  hasPayoutAccount?: boolean;
+  payoutPhoneMasked?: string | null;
+  payoutOperator?: string | null;
+  payoutOperatorLabel?: string | null;
+  /** The newest mobile-money payout of this rider (finance only: a manager's list has none). */
+  lastPayout?: PayoutSummary | null;
+}
+
+export type PayoutStatus = "requested" | "sending" | "paid" | "failed";
+
+export interface PayoutSummary {
+  id: string;
+  reference: string;
+  status: PayoutStatus;
+  amountUsd: number;
+  failureReason: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+/** One payout of the history (`riderPay:payouts`). */
+export interface PayoutRow extends PayoutSummary {
+  riderId: string;
+  riderName?: string;
+  lineCount: number;
+  phoneMasked: string;
+  provider: string;
+  operatorLabel: string | null;
+  receiptRef: string | null;
+}
+
+/** A rider's payout account as finance edits it (`riderPay:payoutAccount`). */
+export interface PayoutAccount {
+  phone: string | null;
+  phoneFormatted: string | null;
+  phoneMasked: string | null;
+  operator: string | null;
+  operatorLabel: string | null;
+  predicts: boolean;
+  operators: { code: string; label: string }[];
 }
 
 export interface PayList {
@@ -42,6 +85,8 @@ export interface PayList {
   riders: PayRiderRow[];
   totals: PayTotals;
   canManage: boolean;
+  /** Can a payout be sent now? `reason` is the text of the disabled button when not. Absent from an older API. */
+  mobileMoney?: { connected: boolean; reason: string | null };
 }
 
 /** One line of a rider's pay (`riderPay:list` with a rider, `rider:earnings`). */
@@ -62,6 +107,11 @@ export interface PayLine {
   paidAt: string | null;
   paidRef: string | null;
   voidReason: string | null;
+  /** An adjustment line (a reversed delivery clawed back): the paid line it adjusts. Its amount and parcels are negative. */
+  adjustsId?: string | null;
+  adjustReason?: string | null;
+  payoutId?: string | null;
+  payoutNote?: string | null;
 }
 
 export interface PayLines {
@@ -84,6 +134,7 @@ const pick = (l: L, fr: boolean) => (fr ? l.fr : l.en);
 const STATUS: Record<PayStatus | "mixed", L> = {
   pending: { en: "Pending", fr: "En attente" },
   approved: { en: "Approved", fr: "Approuvé" },
+  sending: { en: "Sending…", fr: "Envoi en cours…" },
   paid: { en: "Paid", fr: "Payé" },
   voided: { en: "Voided", fr: "Annulé" },
   mixed: { en: "Mixed", fr: "Mixte" },
@@ -91,7 +142,7 @@ const STATUS: Record<PayStatus | "mixed", L> = {
 export const payStatusLabel = (s: string, fr: boolean): string => (STATUS[s as PayStatus] ? pick(STATUS[s as PayStatus], fr) : s);
 
 export const payStatusVariant = (s: string): "warning" | "info" | "success" | "danger" | "default" =>
-  s === "pending" ? "warning" : s === "approved" ? "info" : s === "paid" ? "success" : s === "voided" ? "danger" : "default";
+  s === "pending" ? "warning" : s === "approved" || s === "sending" ? "info" : s === "paid" ? "success" : s === "voided" ? "danger" : "default";
 
 const BASIS: Record<string, L> = { pickup: { en: "Pickup", fr: "Collecte" }, delivery: { en: "Delivery", fr: "Livraison" } };
 export const payBasisLabel = (b: string, fr: boolean): string => (BASIS[b] ? pick(BASIS[b], fr) : b);
@@ -167,3 +218,41 @@ export function mergeLines(cur: PayLine[], more: PayLine[]): PayLine[] {
 export const voidReasonOk = (s: string): boolean => s.trim().length >= 3;
 /** The reference a payment needs: at least 2 characters. */
 export const payRefOk = (s: string): boolean => s.trim().length >= 2;
+
+const PAYOUT: Record<PayoutStatus, L> = {
+  requested: { en: "Starting…", fr: "Démarrage…" },
+  sending: { en: "Sending…", fr: "Envoi en cours…" },
+  paid: { en: "Paid by mobile money", fr: "Payé par mobile money" },
+  failed: { en: "Failed", fr: "Échec" },
+};
+export const payoutStatusLabel = (s: string, fr: boolean): string => (PAYOUT[s as PayoutStatus] ? pick(PAYOUT[s as PayoutStatus], fr) : s);
+export const payoutStatusVariant = (s: string): "warning" | "info" | "success" | "danger" | "default" => (s === "paid" ? "success" : s === "failed" ? "danger" : s === "sending" || s === "requested" ? "info" : "default");
+
+/** An adjustment line: a reversed delivery taken back from pay that was already paid. */
+export const isAdjustment = (l: { adjustsId?: string | null }): boolean => !!l.adjustsId;
+
+/** The reason of an adjustment or a void in the reader's language (the server writes English; "Delivery not received (dispute X)" has a French). */
+export function reasonLabel(reason: string | null | undefined, fr: boolean): string {
+  const r = (reason ?? "").trim();
+  const m = /^Delivery not received \(dispute (\S+)\)$/.exec(r);
+  if (m) return fr ? `Livraison non reçue (litige ${m[1]})` : r;
+  return r;
+}
+
+/** A DRC mobile number as the API stores it (`+243` and nine digits starting with 8 or 9), or null: the same rule as the server's. */
+export function normalizeDrcPhone(raw: string): string | null {
+  if (!/^[\d\s+().-]{6,24}$/.test(raw.trim())) return null;
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("243")) d = d.slice(3);
+  else if (d.startsWith("0")) d = d.slice(1);
+  return /^[89]\d{8}$/.test(d) ? `+243${d}` : null;
+}
+
+/** Why a payout cannot be started for a rider, in the reader's language (null = it can). */
+export function payoutBlock(row: { approvedUsd: number; hasPayoutAccount?: boolean }, mm: { connected: boolean; reason: string | null } | undefined, fr: boolean): string | null {
+  if (mm && !mm.connected) return fr ? "pawaPay n'est pas connecté. Payez à la main et marquez les lignes comme payées." : (mm.reason ?? "pawaPay is not connected. Pay by hand and mark the lines paid.");
+  if (!row.hasPayoutAccount) return fr ? "Ce livreur n'a pas de numéro de versement : ajoutez-en un." : "This rider has no payout number: add one.";
+  if (!(row.approvedUsd > 0)) return fr ? "Aucune ligne approuvée à payer." : "No approved lines to pay.";
+  return null;
+}

@@ -3,13 +3,13 @@
 
 /// Counts and money of a set of lines (voided lines are not in it).
 class EarningsTotals {
-  const EarningsTotals({this.pickups = 0, this.deliveries = 0, this.parcels = 0, this.amountUsd = 0, this.pendingUsd = 0, this.approvedUsd = 0, this.paidUsd = 0});
+  const EarningsTotals({this.pickups = 0, this.deliveries = 0, this.parcels = 0, this.amountUsd = 0, this.pendingUsd = 0, this.approvedUsd = 0, this.sendingUsd = 0, this.paidUsd = 0});
 
   final int pickups, deliveries, parcels;
-  final double amountUsd, pendingUsd, approvedUsd, paidUsd;
+  final double amountUsd, pendingUsd, approvedUsd, sendingUsd, paidUsd;
 
-  /// Earned but not paid yet: still to be approved, or approved and waiting for the payment.
-  double get unpaidUsd => pendingUsd + approvedUsd;
+  /// Earned but not paid yet: still to be approved, approved and waiting, or on its way by mobile money (`sending`).
+  double get unpaidUsd => pendingUsd + approvedUsd + sendingUsd;
 
   static EarningsTotals parse(Object? j) {
     if (j is! Map) return const EarningsTotals();
@@ -22,6 +22,7 @@ class EarningsTotals {
       amountUsd: d(j['amountUsd']),
       pendingUsd: d(j['pendingUsd']),
       approvedUsd: d(j['approvedUsd']),
+      sendingUsd: d(j['sendingUsd']),
       paidUsd: d(j['paidUsd']),
     );
   }
@@ -40,6 +41,10 @@ class EarningLine {
     required this.earnedAt,
     this.paidRef,
     this.voidReason,
+    this.adjustsId,
+    this.adjustReason,
+    this.payoutId,
+    this.payoutNote,
   });
 
   final String id, orderReference, kind, basis, status;
@@ -48,6 +53,15 @@ class EarningLine {
   final DateTime earnedAt;
   final String? paidRef, voidReason;
 
+  /// F3: the line this one corrects (an adjustment: its amount and parcels are negative), why, the mobile-money payout that
+  /// carries it, and the note left when a payout failed. All null on an older server.
+  final String? adjustsId, adjustReason, payoutId, payoutNote;
+
+  bool get isAdjustment => adjustsId != null;
+  bool get isSending => status == 'sending';
+
+  /// Paid through a mobile-money payout (not by hand).
+  bool get isPaidByMobileMoney => isPaid && payoutId != null;
   bool get isPaid => status == 'paid';
   bool get isVoided => status == 'voided';
 
@@ -57,17 +71,26 @@ class EarningLine {
     final at = j['earnedAt'] is String ? DateTime.tryParse(j['earnedAt'] as String)?.toLocal() : null;
     if (id is! String || at == null) return null;
     final ref = j['paidRef'], why = j['voidReason'];
+    String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final adjusts = text(j['adjustsId']);
+    final rawParcels = j['parcels'] is num ? (j['parcels'] as num).toInt() : 1;
+    // An adjustment keeps its negative count; any other line counts at least one parcel.
+    final parcels = adjusts != null && rawParcels != 0 ? rawParcels : (rawParcels >= 1 ? rawParcels : 1);
     return EarningLine(
       id: id,
       orderReference: '${j['orderReference'] ?? ''}',
       kind: '${j['kind'] ?? ''}',
       basis: '${j['basis'] ?? ''}',
-      parcels: j['parcels'] is num && (j['parcels'] as num) >= 1 ? (j['parcels'] as num).toInt() : 1,
+      parcels: parcels,
       amountUsd: j['amountUsd'] is num ? (j['amountUsd'] as num).toDouble() : 0,
       status: '${j['status'] ?? 'pending'}',
       earnedAt: at,
       paidRef: ref is String && ref.trim().isNotEmpty ? ref.trim() : null,
       voidReason: why is String && why.trim().isNotEmpty ? why.trim() : null,
+      adjustsId: adjusts,
+      adjustReason: text(j['adjustReason']),
+      payoutId: text(j['payoutId']),
+      payoutNote: text(j['payoutNote']),
     );
   }
 }

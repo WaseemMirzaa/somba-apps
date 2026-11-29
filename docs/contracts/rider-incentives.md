@@ -6,8 +6,9 @@ smoke (`api/test/rider-incentives-smoke.cjs`) code against this file. Same conve
 socket, ack `{ ok: true, data }` or `{ ok: false, error }`, stable English error texts (French in `common/error-fr-*`, `web/src/lib/api-errors.ts`,
 the apps' maps).
 
-Riders keep their salary. The incentive is **on top**, **off by default**, per **parcel** (a box label; a leg with no label counts 1), and paid **outside
-the app** (cash, mobile money): finance approves, marks paid with a reference and the rider is told. Automatic pawaPay payouts are a later follow-up.
+Riders keep their salary. The incentive is **on top**, **off by default**, per **parcel** (a box label; a leg with no label counts 1). Finance approves, then pays
+either **by hand** (cash, a transfer made outside the app: "mark paid" with a reference) or **by mobile money through pawaPay** (R7 / F3, sections 9 and 10: one click per rider, the
+rider's own payout number); the rider is told either way. A delivery that is reversed takes its credit back (section 10). There is no automatic schedule: finance clicks.
 
 ## 1. Settings
 
@@ -51,14 +52,16 @@ A line whose boxes were all counted already is not created. Voiding a line frees
 **Amount** = parcels x rate, rounded once to cents; `rateUsd` and `amountUsd` are a snapshot and are never edited.
 
 **Void**: a `voided` row of the same task voids its `pending` and `approved` lines (`voidReason` = the row's reason, `voidedById` = `system`, audit `rider.earning.voided`);
-a `paid` line is left alone (money is out) and finance voids it by hand if it must be clawed back. Finance can void any line that is not voided yet. A refund after delivery
-does not void by itself (the ledger writes `voided` for open legs only).
+a `paid` line is left alone (money is out) when the leg was merely cancelled while open. When a DELIVERED leg is reversed (a `voided` row with `meta.reversal`) the clawback
+of section 10 applies: voided while pending / approved, a negative adjustment line once paid. Finance can void any line that is not `voided` or `sending` yet (a line that is
+being paid by mobile money is locked until pawaPay answers). A refund after delivery does not void or claw back (section 10).
 
 ## 3. The table `rider_earnings` (migration `1793620000001-RiderIncentives`)
 
 `id`, `riderId`, `hubId` (the warehouse of the task), `traceEventId`, `taskId`, `orderReference`, `kind`, `basis` (`pickup` | `delivery`), `parcels`, `codes` (JSON),
-`rateUsd`, `amountUsd`, `status` (`pending` | `approved` | `paid` | `voided`), `periodStart`, `periodEnd` (exclusive), `earnedAt` (ms), `approvedAt/ById`, `paidAt/ById`,
-`paidRef`, `voidReason`, `voidedAt/ById`, `createdAt`. Unique (`traceEventId`, `basis`); indexes (`riderId`, `periodStart`), (`periodStart`, `status`), (`hubId`), (`taskId`).
+`rateUsd`, `amountUsd`, `status` (`pending` | `approved` | `sending` | `paid` | `voided`), `periodStart`, `periodEnd` (exclusive), `earnedAt` (ms), `approvedAt/ById`, `paidAt/ById`,
+`paidRef`, `voidReason`, `voidedAt/ById`, `createdAt`. R7 / F3 adds (migration `1793640000001-RiderPayouts`): `payoutId` (the mobile-money payout the line is locked into / was paid by),
+`payoutNote` (why the last payout of the line failed), `adjustsId` (an adjustment line: the paid line it claws back), `adjustReason`. Unique (`traceEventId`, `basis`); indexes (`riderId`, `periodStart`), (`periodStart`, `status`), (`hubId`), (`taskId`).
 It also adds `hub_ops_settings.ratePickupUsd`, `rateDeliveryUsd` (double NULL). Nothing is back-filled. Down drops both. MySQL and SQLite.
 
 A **period** is named by its Monday: key `2026-11-23` (the UTC date of its start plus 12 hours, so warehouses in different zones share the key).
@@ -70,8 +73,9 @@ A **period** is named by its Monday: key `2026-11-23` (the UTC date of its start
 
 ```
 { enabled, period: { key, start, end }, today, week, periodTotals, lines: [Line], nextCursor }
-Totals = { pickups, deliveries, parcels, amountUsd, pendingUsd, approvedUsd, paidUsd, lines }   // voided lines are not counted
-Line   = { id, riderId, hubId, orderReference, kind, basis, parcels, rateUsd, amountUsd, status, earnedAt, periodStart, paidAt, paidRef, voidReason }
+Totals = { pickups, deliveries, parcels, amountUsd, pendingUsd, approvedUsd, sendingUsd, paidUsd, lines }   // voided lines are not counted; adjustments count negative
+Line   = { id, riderId, hubId, orderReference, kind, basis, parcels, rateUsd, amountUsd, status, earnedAt, periodStart, paidAt, paidRef, voidReason,
+           adjustsId, adjustReason, payoutId, payoutNote }     // F3 additions; an adjustment line has adjustsId set and a NEGATIVE amountUsd and parcels
 ```
 
 `today` is the local day of the rider's warehouse, `week` the current pay week, `periodTotals` the totals of `period` (default: the current one; `period` may be a key or any date in it).
@@ -90,21 +94,25 @@ Everyone else, every other admin role included, is refused with `Only finance ad
 
 | Event | Body | Answer |
 |---|---|---|
-| `riderPay:list` | `{ period?, hubId?, status? }` | `{ period, periods: [key], enabled, rates, riders: [{ riderId, riderName, hubId, hubName, pickups, deliveries, parcels, amountUsd, pendingUsd, approvedUsd, paidUsd, lines, status }], totals, canManage }`; `status` = the one step all the rider's lines are at, or `mixed` |
+| `riderPay:list` | `{ period?, hubId?, status? }` | `{ period, periods: [key], enabled, rates, riders: [{ riderId, riderName, hubId, hubName, pickups, deliveries, parcels, amountUsd, pendingUsd, approvedUsd, paidUsd, lines, status }], totals, canManage }`; `status` = the one step all the rider's lines are at, or `mixed`. F3 adds to each rider `hasPayoutAccount`, `payoutPhoneMasked`, `payoutOperator`, `payoutOperatorLabel`, `lastPayout`, and to the answer `mobileMoney: { connected, reason }` (the number is never in this list in full, for finance or a manager) |
 | `riderPay:list` | `{ riderId, period?, status?, cursor?, limit? }` | `{ period, rider, lines: [Line + riderName], nextCursor, canManage }` |
 | `riderPay:approve` | `{ ids }` or `{ period, riderId?, hubId? }` | `{ updated, amountUsd, parcels }`: `pending` becomes `approved` |
 | `riderPay:markPaid` | `{ ids \| period [+ riderId, hubId], reference }` (2-80 characters) | `{ updated, amountUsd, parcels, reference }`: **approved** lines become `paid`; each rider gets one notice with their own total |
 | `riderPay:void` | `{ id \| ids, reason }` (3-200 characters) | `{ updated, ... }`: any line that is not voided; the amount is kept |
 | `riderPay:export` | `{ period?, riderId?, hubId?, status?, locale? }` | `{ filename: 'rider-pay-<key>.csv', csv, rows, truncated }`: UTF-8 with BOM, CRLF, at most 20 000 lines, headings and statuses in the language of `locale` or of the caller |
+| `riderPay:payMobileMoney` | `{ riderId, periodStart? }` | the payout (section 9): `{ id, reference, riderId, amountUsd, lineCount, phoneMasked, provider, operatorLabel, status, failureReason, receiptRef, createdAt, paidAt }`; finance only |
+| `riderPay:payouts` | `{ riderId?, status?, cursor?, limit? }` | `{ payouts: [payout + riderName], nextCursor, connected }`, newest first; finance only |
+| `riderPay:payoutAccount` | `{ riderId }` | a rider's payout number IN FULL, to edit it (section 9); finance only |
+| `riderPay:setPayoutAccount` | `{ riderId, phone, operator? }` | the same view after saving (an empty `phone` removes the number); finance only |
 | `riderPay:hubRates` | - | `{ platform: { pickupUsd, deliveryUsd }, canManage, hubs: [{ hubId, name, city, ratePickupUsd, rateDeliveryUsd }] }` |
 | `riderPay:setHubRate` | `{ hubId, ratePickupUsd?, rateDeliveryUsd? }` (`null` clears) | the same as `hubRates`; finance only |
 
-Pushes to `admin` / `admin_finance`: `riderPay:updated { reason }`. Errors: `Choose at least one line.`, `Choose at most 2000 lines at a time.`, `Choose the lines or a period.`,
-`There are no pending lines to approve.`, `Only approved lines can be marked paid. Approve them first.`, `Those lines cannot be voided.`, `Choose a valid pay period.`, `Rider not found.`.
+Pushes to `admin` / `admin_finance`: `riderPay:updated { reason }` (reasons now include `sending`, `paid`, `failed`, `adjusted`, `account`). Errors: `Choose at least one line.`, `Choose at most 2000 lines at a time.`, `Choose the lines or a period.`,
+`There are no pending lines to approve.`, `Only approved lines can be marked paid. Approve them first.`, `Those lines cannot be voided.`, `Choose a valid pay period.`, `Rider not found.`, and for the payout events the texts of section 9. `riderPay:markPaid`, `approve` and `void` never touch a `sending` line (`Those lines are being paid by mobile money. Wait for the result.`).
 A bulk action by `period` is every line of that period in the right step (optionally one rider or one warehouse); lines in another step are left alone.
 
 **Audit** (`audit_logs`, entity `rider_earning`, French `detailFr` filled): `rider.pay.approved` (`4 line(s) · $3.00`), `rider.pay.paid` (`4 line(s) · $3.00 · ref MP-778`),
-`rider.earning.voided` (`KOM-12 · reason`, by `system` when a reversed leg voided it), and `hub.settings.updated` for a rate change of a warehouse.
+`rider.earning.voided` (`KOM-12 · reason`, by `system` when a reversed leg voided it), `hub.settings.updated` for a rate change of a warehouse, and (F3) `rider.pay.mobile_money` (`RP-123456789 · 4 line(s) · $3.00`), `rider.pay.failed`, `rider.earning.adjusted`, `rider.payout_account.updated` (entity `user`, the number masked).
 
 ## 6. Warehouse rates
 
@@ -120,7 +128,72 @@ reaches it through `riderPay:setHubRate` (the Settings card and the Rider pay pa
   (managers, read-only) and the read-only rates on the warehouse Settings page. EN + FR.
 - Rider app: Work screen "Earnings" (today, this week, to be paid against paid, the lines with their status and reference, "Show more"), hidden while
   `riderIncentivesEnabled` is false, live through `settings:updated`; it reads `rider:earnings` and again on `earnings:updated`. The rates never reach the app. EN + FR.
+  F3: a line shows "Sending…" while `sending`, "Paid by mobile money" when its `paidRef` came from a payout (`payoutId` set), and "Adjustment" (with the reason) when `adjustsId` is set;
+  Profile has "Payout number" (view / edit, validated, snackbar feedback; `rider:payoutAccount:get|set`).
+- Web F3: `/admin/rider-pay` has the payout-number column (masked; finance edits it in a dialog that reads the full number), "Pay by mobile money" per rider with a confirmation
+  (amount, masked number, lines), the payout status and history, and the adjustment lines (a "Adjustment" tag, negative amounts). The button is disabled with the `mobileMoney.reason` text
+  while pawaPay is not connected. `/warehouse/rider-pay` stays read-only and shows line statuses only (no payout number, no payout history).
 
 ## 8. Not done here
 
-Automatic payouts (pawaPay), tax lines, a rider's own CSV, a minimum-payout threshold, and a demo seed with a week of lines (the plan puts it after T2 and T3).
+An automatic payout schedule (finance clicks, by design), tax lines, a rider's own CSV, a minimum-payout threshold, and a demo seed with a week of lines (the plan puts it after T2 and T3).
+
+## 9. Payouts by mobile money (R7 / F3)
+
+**The payout number.** `users.payoutPhone` (E.164, DRC only: `+243` and nine digits, the first of them 8 or 9; encrypted at rest), `payoutOperator` (a pawaPay provider code:
+`AIRTEL_COD`, `ORANGE_COD`, `VODACOM_MPESA_COD`, `AFRICELL_COD`), `payoutUpdatedAt`. The forms people type are accepted (`0812345678`, `+243 81 234 5678`, `243812345678`, `00243...`) and
+stored as E.164. **The network is predicted by pawaPay when it is connected** (`predict-provider`; the chosen one is only the fallback when pawaPay does not answer); when it is not connected
+the rider or finance must choose it (`guessOperator` gives the screens a prefix-based first suggestion). Errors: `Enter a valid DRC mobile number, like +243 81 234 5678.`,
+`Choose the mobile-money network of this number.`, `Choose a valid mobile-money network.`, `pawaPay could not tell the network of this number. Check the number.`.
+
+| Event | Who | Body | Answer |
+|---|---|---|---|
+| `rider:payoutAccount:get` | the rider | - | `{ phone, phoneFormatted, phoneMasked, operator, operatorLabel, updatedAt, predicts, operators: [{ code, label }] }` (their own number, in full) |
+| `rider:payoutAccount:set` | the rider | `{ phone, operator? }` (an empty `phone` removes it) | the same view |
+| `riderPay:payoutAccount` / `riderPay:setPayoutAccount` | `admin`, `admin_finance` | `{ riderId }` / `{ riderId, phone, operator? }` | the same view |
+
+Every change is audited (`rider.payout_account.updated`, the number masked as `+243 81 ••• ••78`) and the rider gets the notice `Payout number changed` (EN/FR; "Finance changed your payout
+number. It is now ..." when finance did it) plus `payoutAccount:updated` live; finance's page refreshes (`riderPay:updated { reason: 'account' }`). Saving the same number again changes nothing and tells nobody.
+**Masking**: the number is in full only for the rider themself and for finance (`riderPay:payoutAccount`); lists, the payout history, notices, the audit log and everything a warehouse
+manager can reach carry `phoneMasked` only. Warehouse staff never get a number or a payout.
+
+**`riderPay:payMobileMoney { riderId, periodStart? }`** (`admin`, `admin_finance`). Takes the rider's `approved` lines (those of the pay period named by `periodStart`, a key or any date in it;
+without it every approved line, adjustments included), creates ONE `rider_payouts` row and sends it through the existing pawaPay client (the one the seller payouts use).
+
+`rider_payouts`: `id` (also the pawaPay payout id: a repeated send is a `DUPLICATE_IGNORED`), `riderId`, `reference` (`RP-...`, the clientReferenceId), `amountUsd` (the NET total), `lineIds`, `lineCount`,
+`phone` (snapshot, encrypted), `provider`, `providerRef`, `receiptRef` (pawaPay's `providerTransactionId`), `status` (`requested` | `sending` | `paid` | `failed`), `failureReason`, `createdBy`, `paidAt`,
+`createdAt`, `updatedAt`.
+
+1. The lines are locked in ONE conditional update `approved -> sending` (`payoutId` set). If any line changed in between, nothing is sent and everything is left as it was
+   (`Some of these lines changed while the payout was being made. Refresh and try again.`). So two clicks, a hand "mark paid", an approve and a void can never touch the same line twice.
+2. pawaPay answers: ACCEPTED -> payout `sending`; **REJECTED -> payout `failed` at once, lines back to `approved`** with the reason, finance told, the caller gets `pawaPay refused the payout: <reason>`;
+   no answer (unreachable) -> stays `sending`, the status check settles it.
+3. Settlement, only ever after a status check of pawaPay itself (a forged callback can do nothing): the pawaPay callback (`POST /api/v1/payments/webhook/pawapay`, the same URL as deposits and seller payouts;
+   `PaymentsService` hands a payout callback to every owner of payouts) and a job every two minutes (payouts still `sending`; a payout left `requested` by a stopped process is sent again with the same id).
+   **COMPLETED** -> lines `paid` with `paidRef` = the receipt (else the reference), `paidById` = the finance admin who clicked; the rider gets the notice `Incentive paid` / `$3.00 was sent to your mobile-money number
+   +243 81 ••• ••78. Reference <receipt>.` (FR: `Prime payée`); audit `rider.pay.paid`. **FAILED** -> lines back to `approved`, `payoutNote` = the reason, notice `Rider payout failed` to finance (opens `/admin/rider-pay`),
+   audit `rider.pay.failed`; the payout stays `failed` for the history and finance can pay again (a new payout). A late COMPLETED for a payout we already failed moves nothing.
+4. A delivery reversed while a line is `sending` writes its adjustment (section 10); if the payout then fails, the line and its adjustment cancel out (both voided).
+
+Not connected (`MM_PROVIDER` is not `pawapay` or no token): the action is refused with `pawaPay is not connected. Pay by hand and mark the lines paid.` (FR in the catalogue), `riderPay:list` carries
+`mobileMoney: { connected: false, reason: <that text> }` and the web button is disabled with it. "Mark paid" by hand always works. Other errors: `This rider has no payout number. Add one here, or ask the rider to set it in the app.`,
+`There are no approved lines to pay for this rider.`, `The approved lines add up to nothing: there is nothing to send. Approve more lines, or mark them paid by hand.`, `Only finance admins can see or change a rider's payout number.`.
+
+## 10. Clawback of a reversed delivery (R7 / F3)
+
+A delivery credit is taken back only when **the delivery itself is reversed**: the customer never got the parcel. Every path that does this writes one `voided` row with `meta.reversal = true` for each delivered customer
+leg (`delivery`, `express`, not a replacement / exchange / return leg) of the order, through `LogisticsService.reverseDelivered` (once per leg: replays write nothing), and the incentives hook reads it:
+
+| Credit of that leg | Result |
+|---|---|
+| `pending` / `approved` | `voided`, `voidReason` = the reason, `voidedById` = `system`, audit `rider.earning.voided`; the rider is told (`Incentive cancelled`) |
+| `paid` (or `sending`: the money is on its way) | a NEW **adjustment line**: same rider, hub, task, kind and basis, `parcels` and `amountUsd` NEGATIVE, `rateUsd` of the original, `status` `pending`, the **current** period, `adjustsId` = the original (which stays `paid`), `adjustReason`; audit `rider.earning.adjusted`; the rider is told (`Incentive adjusted`: "$1.50 will be deducted from your next payment") |
+| an express leg | both its credits (pickup and delivery), each by the rule of its own step |
+
+An adjustment goes through the same steps (approve, pay, void) and is paid as part of the next payout, which nets it against the new lines (a total of zero or less is not sent: pay by hand or approve more lines).
+Clients show it as "Adjustment" with the reason. A repeated decision adds no second adjustment (one per original line).
+
+**Paths that reverse a delivery**: `disputes:decide` with `refund_full`, `refund_partial` or `replacement`, and the legacy `disputes:resolve { refund: true }`, on a dispute whose category is **`not_received`**
+(`DisputesService.reverseDelivery`, best effort after the decision is saved). A refused dispute and every other category keep the rider's pay.
+**Never a clawback**: refunds for returns, defects (`damaged`, `wrong_item`, `missing`, `other`), cancellations after a real delivery, the order moving `delivered -> returned` by hand, and a refund of an order: the rider did hand the parcel over.
+There is no other staff action that reverses a delivered leg today; a finance admin can still void a line by hand (the amount of a `paid` line is then kept, no adjustment is made).

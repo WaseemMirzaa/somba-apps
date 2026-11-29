@@ -36,6 +36,16 @@ export class LogisticsBridge {
     }
   }
 
+  /** The customer never got the parcel: the rider incentives of the order's delivered customer legs are taken back. Best effort; never throws. */
+  async reverseDelivery(orderId: string, reason: string, actor?: { id: string; role: string } | null): Promise<number> {
+    try {
+      return await this.logistics.reverseDelivered(orderId, reason, actor ?? null);
+    } catch (e) {
+      this.logger.warn(`reverseDelivered(${orderId}) failed: ${(e as Error).message}`);
+      return 0;
+    }
+  }
+
   /** The first leg of the chain that brings the new unit (and takes the old one back). */
   async replacementDelivery(input: ReplacementDeliveryInput): Promise<{ id: string } | null> {
     try {

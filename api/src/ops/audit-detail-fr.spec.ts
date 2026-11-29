@@ -48,6 +48,7 @@ const CASES: Record<string, [sample: string, french: string][]> = {
   '{} -> {} · {} parcel(s)': [['TR-1 -> TR-2 · 3 parcel(s)', 'TR-1 -> TR-2 · 3 colis']],
   '{} · {} missing': [['TR-1 · 2 missing', 'TR-1 · 2 manquants']],
   '{} line(s) · ${}': [['3 line(s) · $12.50', `3 lignes · 12,50${NB}$`], ['1 line(s) · $0.25', `1 ligne · 0,25${NB}$`]],
+  '{} · {} line(s) · ${}': [['RP-123456789 · 2 line(s) · $3.75', `RP-123456789 · 2 lignes · 3,75${NB}$`], ['RP-123456789 · 1 line(s) · $0.50', `RP-123456789 · 1 ligne · 0,50${NB}$`]],
   '{} line(s) · ${} · ref {}': [['3 line(s) · $12.50 · ref MP-123', `3 lignes · 12,50${NB}$ · réf. MP-123`]],
   '{} area(s)': [['3 area(s)', '3 zones'], ['1 area(s)', '1 zone']],
   'Bin {}: {} line(s) counted, variance {}{}{}': [

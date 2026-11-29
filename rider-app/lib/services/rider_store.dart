@@ -7,6 +7,7 @@ import 'compliance_store.dart';
 import 'location_reporter.dart';
 import 'models.dart';
 import 'notification_sound.dart';
+import 'payout_account_store.dart';
 import 'trace_store.dart';
 import 'parcels.dart';
 import 'earnings_store.dart';
@@ -412,6 +413,7 @@ class RiderStore extends ChangeNotifier {
     // The rider's shift changed (here, on another phone, or the server closed a forgotten shift).
     _socket.on('shift:updated', ShiftStore.instance.applyPush);
     // The warehouse edited the vehicle, or approved or rejected a document (docs/contracts/rider-compliance.md).
+    _socket.on('payoutAccount:updated', PayoutAccountStore.instance.applyPush);
     _socket.on('rider:vehicle:updated', (d) => ComplianceStore.instance.applyVehiclePush(d));
     _socket.on('rider:document:updated', (d) => ComplianceStore.instance.applyDocumentPush(d));
     // The rider's own account changed (here, or on another phone or the web portal).

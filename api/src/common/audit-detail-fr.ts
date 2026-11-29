@@ -102,6 +102,12 @@ const RULES: Rule[] = [
   [/^(\d+) line\(s\) · \$([\d.]+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${usd(m[2])}`],
   [/^(\d+) line\(s\) · \$([\d.]+) · ref (.+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${usd(m[2])} · réf. ${m[3]}`],
   [/^(\d+) line\(s\) · (.+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${m[2]}`],
+  // Rider payouts by mobile money and clawback (R7 / F3)
+  [/^(RP-\d+) · (\d+) line\(s\) · \$([\d.]+)$/, (m) => `${m[1]} · ${m[2]} ligne${m[2] === '1' ? '' : 's'} · ${usd(m[3])}`],
+  [/^(RP-\d+) · (.+)$/, (m) => `${m[1]} · ${m[2]}`],
+  [/^(.+) · (\+243 \d{2} ••• ••\d{2}) \((.+)\)$/, (m) => `${m[1]} · ${m[2]} (${m[3]})`],
+  [/^(.+) · removed$/, (m) => `${m[1]} · supprimé`],
+  [/^(\S+) · \$([\d.]+) · Delivery not received \(dispute (\S+)\)$/, (m) => `${m[1]} · ${usd(m[2])} · Livraison non reçue (litige ${m[3]})`],
   [/^(\d+) area\(s\)$/, (m) => `${m[1]} zone${m[1] === '1' ? '' : 's'}`],
   [
     /^Bin (\S+): (\d+) line\(s\) counted, variance ([+-]?\d+)(?: \((.*)\))?$/,

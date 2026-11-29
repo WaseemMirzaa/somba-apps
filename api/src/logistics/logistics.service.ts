@@ -2081,6 +2081,26 @@ export class LogisticsService {
     return open;
   }
 
+  /**
+   * The DELIVERY itself is reversed: the customer never received the parcel (a `not received` dispute was decided for them). Each
+   * delivered customer leg of the order gets ONE `voided` ledger row marked `meta.reversal`, which the rider incentives read to take
+   * the credit back (voided while pending / approved, a negative adjustment once paid). The leg's own status is not touched: the
+   * rider did go there, the goods just did not arrive. Legs of a replacement, exchange or return are separate deliveries and are left
+   * alone, and so is any refund after a real delivery (returns, defects, cancellations): those never call this. Idempotent; best effort.
+   * Returns how many legs were marked.
+   */
+  async reverseDelivered(orderId: string, reason: string, actor?: { id: string; role: string } | null): Promise<number> {
+    if (!this.trace) return 0;
+    const legs = await this.tasks.find({ where: { orderId, status: 'delivered', kind: In([...CUSTOMER_KINDS]), disputeId: IsNull(), replacementId: IsNull(), exchangeId: IsNull() } });
+    let marked = 0;
+    for (const leg of legs) {
+      if (await this.trace.reversed(leg.id)) continue;
+      const row = await this.trace.record({ task: leg, type: 'voided', actor: actor ? { id: actor.id, role: actor.role } : null, reason, meta: { reversal: true } });
+      if (row) marked++;
+    }
+    return marked;
+  }
+
   /** A seller cancelled all their lines: their parcel legs are voided and the remaining parcels may now be complete. */
   async onSellerCancelled(orderId: string, sellerKeys: string[]): Promise<void> {
     const open = await this.tasks.find({

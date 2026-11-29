@@ -8,6 +8,7 @@ import { limitSocket } from '../common/socket-limit';
 import { HubOpsSettingsService } from '../logistics/hub-ops-settings.service';
 import { tierOf } from '../logistics/tiers';
 import { IncentivesService, PAY_ADMINS, PayViewer } from './incentives.service';
+import { RiderPayoutsService } from './rider-payouts.service';
 
 type AuthedSocket = Socket & { data: { user?: { id: string; role: string; name: string } } };
 
@@ -25,6 +26,7 @@ const PAY_REFUSED = 'Only finance admins and warehouse managers can see rider pa
 export class IncentivesGateway {
   constructor(
     private readonly incentives: IncentivesService,
+    private readonly riderPayouts: RiderPayoutsService,
     private readonly hubOps: HubOpsSettingsService,
     @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
@@ -45,7 +47,8 @@ export class IncentivesGateway {
   @SubscribeMessage('riderPay:list')
   async list(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
     try {
-      return ok(await this.incentives.list(await this.viewer(client), body ?? {}));
+      const v = await this.viewer(client);
+      return ok(await this.riderPayouts.decorate((await this.incentives.list(v, body ?? {})) as { riders?: { riderId: string }[] }, v));
     } catch (e) {
       return fail((e as Error).message);
     }
@@ -76,6 +79,74 @@ export class IncentivesGateway {
   async void(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
     try {
       return ok(await this.incentives.voidLines(await this.viewer(client), body ?? {}));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  /** `riderPay:payMobileMoney { riderId, periodStart? }`: pay a rider's approved lines to their mobile-money number through pawaPay. Finance only. */
+  @SubscribeMessage('riderPay:payMobileMoney')
+  async payMobileMoney(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
+    try {
+      return ok(await this.riderPayouts.payMobileMoney(await this.viewer(client), body ?? {}));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  /** `riderPay:payouts { riderId?, status?, cursor?, limit? }`: the payout history, newest first. Finance only. */
+  @SubscribeMessage('riderPay:payouts')
+  async payouts(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
+    try {
+      return ok(await this.riderPayouts.history(await this.viewer(client), body ?? {}));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  /** `riderPay:payoutAccount { riderId }`: a rider's payout number in full, to edit it. Finance only. */
+  @SubscribeMessage('riderPay:payoutAccount')
+  async payoutAccount(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
+    try {
+      return ok(await this.riderPayouts.of(await this.viewer(client), body?.riderId));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  /** `riderPay:setPayoutAccount { riderId, phone, operator? }`: finance sets (or, with an empty phone, removes) a rider's payout number. */
+  @SubscribeMessage('riderPay:setPayoutAccount')
+  async setPayoutAccount(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
+    try {
+      return ok(await this.riderPayouts.setFor(await this.viewer(client), body ?? {}));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  private rider(client: AuthedSocket): string {
+    limitSocket(client);
+    const u = client.data?.user;
+    if (!u || u.role === 'guest') throw new Error('Sign in to continue.');
+    if (u.role !== 'rider') throw new Error('Riders only.');
+    return u.id;
+  }
+
+  /** `rider:payoutAccount:get`: the rider's own payout number (in full) and network, and whether pawaPay predicts the network. */
+  @SubscribeMessage('rider:payoutAccount:get')
+  async riderAccountGet(@ConnectedSocket() client: AuthedSocket) {
+    try {
+      return ok(await this.riderPayouts.own(this.rider(client)));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  }
+
+  /** `rider:payoutAccount:set { phone, operator? }`: a rider sets their own payout number (an empty phone removes it). */
+  @SubscribeMessage('rider:payoutAccount:set')
+  async riderAccountSet(@ConnectedSocket() client: AuthedSocket, @MessageBody() body: Record<string, unknown>) {
+    try {
+      return ok(await this.riderPayouts.setOwn(this.rider(client), body ?? {}));
     } catch (e) {
       return fail((e as Error).message);
     }

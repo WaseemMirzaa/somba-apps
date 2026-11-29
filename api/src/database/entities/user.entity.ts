@@ -157,6 +157,20 @@ export class User {
   @Column({ type: 'datetime', nullable: true })
   lastPositionAt: Date | null;
 
+  /**
+   * A rider's mobile-money number for incentive payouts (E.164, DRC: `+243…`), encrypted at rest, and the network it belongs to
+   * (a pawaPay provider code such as `AIRTEL_COD`). Null for everyone else and for a rider who has not set one
+   * (docs/contracts/rider-incentives.md section 9).
+   */
+  @Column({ type: 'text', nullable: true, transformer: encryptedColumn })
+  payoutPhone: string | null;
+
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  payoutOperator: string | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  payoutUpdatedAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

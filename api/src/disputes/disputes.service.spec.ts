@@ -16,6 +16,7 @@ let fullRefunds: { orderId: string; toWallet: boolean; source?: unknown }[];
 let pickups: unknown[];
 let pickupAnswer: { id: string } | null;
 let replacementsMade: unknown[];
+let reversals: { orderId: string; reason: string; actor?: unknown }[];
 let svc: DisputesService;
 
 const customer = { id: 'c1', name: 'Marie Dubois', role: 'customer' };
@@ -61,6 +62,7 @@ beforeEach(async () => {
   pickups = [];
   pickupAnswer = { id: 'task-1' };
   replacementsMade = [];
+  reversals = [];
   s1 = await ds.getRepository(Seller).save(ds.getRepository(Seller).create({ name: 'One', userId: sellerOne.id, status: 'approved' }));
   s2 = await ds.getRepository(Seller).save(ds.getRepository(Seller).create({ name: 'Two', userId: sellerTwo.id, status: 'approved' }));
   const record = (to: string) => async (...args: unknown[]) => {
@@ -82,7 +84,10 @@ beforeEach(async () => {
     restock: async (id: string, qty: number, opts: unknown) => void restocks.push({ id, qty, opts }),
   };
   const settings = { get: async (k: string) => settingsMap[k] ?? null };
-  const logistics = { returnPickup: async (i: unknown) => (pickups.push(i), pickupAnswer) };
+  const logistics = {
+    returnPickup: async (i: unknown) => (pickups.push(i), pickupAnswer),
+    reverseDelivery: async (orderId: string, reason: string, actor?: unknown) => (reversals.push({ orderId, reason, actor }), 1),
+  };
   const replacements = { createFromDispute: async (d: Dispute) => (replacementsMade.push(d.id), [{ reference: 'REP-1' }]) };
   svc = new DisputesService(
     ds.getRepository(Dispute),
@@ -519,6 +524,55 @@ describe('disputes: the thread and support’s decision', () => {
     const o = await makeOrder([{ sellerId: s1.id, productId: 'p1', qty: 1, price: 20 }]);
     const r = await svc.open(customer, { orderId: o.id, type: 'return', reason: 'Left cup is dead' });
     await expect(svc.decide(admin, r.id, { outcome: 'reject', reason: 'because' }, true)).rejects.toThrow('returns:decide');
+  });
+});
+
+describe('a "not received" dispute decided for the customer reverses the delivery (rider incentive clawback)', () => {
+  async function open(category: string, type: 'dispute' | 'return' = 'dispute') {
+    const o = await makeOrder([{ sellerId: s1.id, productId: 'p1', qty: 1, price: 20 }]);
+    const d = await svc.open(customer, { orderId: o.id, type, reason: 'The parcel never arrived at my door', category });
+    return { o, d };
+  }
+
+  it.each(['refund_full', 'refund_partial', 'replacement'])('%s asks logistics to reverse the delivered legs of the order, once, with the dispute named', async (outcome) => {
+    const { o, d } = await open('not_received');
+    await svc.decide(admin, d.id, { outcome, amountUsd: 5, reason: 'Checked with the rider' }, true);
+    expect(reversals).toEqual([{ orderId: o.id, reason: `Delivery not received (dispute ${d.reference})`, actor: { id: 'a0', role: 'admin' } }]);
+  });
+
+  it('a refusal, and every other kind of dispute, keep the rider’s pay: nothing is reversed', async () => {
+    const a = await open('not_received');
+    await svc.decide(agent, a.d.id, { outcome: 'reject', reason: 'Signed for by the customer' }, false);
+    for (const category of ['missing', 'damaged', 'wrong_item', 'other']) {
+      const x = await open(category);
+      await svc.decide(admin, x.d.id, { outcome: 'refund_full' }, true);
+    }
+    expect(reversals).toEqual([]);
+  });
+
+  it('a refund after a real delivery (a return, a cancellation) never reverses it', async () => {
+    const r = await open('defective', 'return');
+    await svc.adminDecideReturn(admin, r.d.id, true, 'Approved');
+    await svc.markReceived(r.d.id, true, warehouse);
+    expect(refundCalls.length + fullRefunds.length).toBeGreaterThan(0); // the goods came back and the customer was refunded
+    expect(reversals).toEqual([]);
+  });
+
+  it('the legacy resolve with a refund reverses it; resolving without a refund does not', async () => {
+    const a = await open('not_received');
+    await svc.resolve(a.d.id, { refund: true, resolution: 'Refunded' }, true);
+    expect(reversals).toHaveLength(1);
+    const b = await open('not_received');
+    await svc.resolve(b.d.id, { refund: false, resolution: 'Closed' }, true);
+    expect(reversals).toHaveLength(1);
+  });
+
+  it('a failing reversal never undoes the decision', async () => {
+    const { d } = await open('not_received');
+    (svc as unknown as { logistics: { reverseDelivery: () => Promise<number> } }).logistics.reverseDelivery = async () => {
+      throw new Error('ledger down');
+    };
+    await expect(svc.decide(admin, d.id, { outcome: 'refund_full' }, true)).resolves.toMatchObject({ status: 'resolved' });
   });
 });
 

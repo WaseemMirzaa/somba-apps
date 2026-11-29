@@ -2,6 +2,7 @@
 import 'shift_messages.dart' show kShiftServerErrorsFr;
 import 'compliance_messages.dart' show translateComplianceError;
 import 'parcel_messages.dart' show kParcelServerErrorsFr;
+import 'payout_messages.dart' show kPayoutServerErrorsFr;
 import 'strings.dart';
 
 /// Server errors reach the app in English. The common ones are shown in the
@@ -25,6 +26,7 @@ Iterable<String> get knownServerErrors => _exactFr.keys;
 
 final Map<String, String> _exactFr = {
   ...kShiftServerErrorsFr,
+  ...kPayoutServerErrorsFr,
   // sign-in codes and account (shared with the customer app)
   'Incorrect or expired code.': 'Code incorrect ou expiré.',
   'Too many wrong codes. Try again in a few minutes.': 'Trop de codes erronés. Réessayez dans quelques minutes.',

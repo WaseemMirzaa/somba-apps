@@ -7,6 +7,7 @@ import 'incentive_messages.dart' show kIncentiveMessages;
 import 'compliance_messages.dart' show kComplianceMessages;
 import 'parcel_messages.dart' show kParcelMessages;
 import 'round_messages.dart' show kRoundMessages;
+import 'payout_messages.dart' show kPayoutMessages;
 
 /// key -> (English, French). Placeholders are written {name}.
 const Map<String, (String, String)> kMessages = {
@@ -16,6 +17,7 @@ const Map<String, (String, String)> kMessages = {
   ...kComplianceMessages,
   ...kParcelMessages,
   ...kRoundMessages,
+  ...kPayoutMessages,
   'app_title': ('KOMORIKO Rider', 'KOMORIKO Livreur'), // the name in the task switcher
   'close': ('Close', 'Fermer'),
   'cancel': ('Cancel', 'Annuler'),
