@@ -74,9 +74,9 @@
 	<key>GMSApiKey</key>
 	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>KOMORIKO Rider shares your position with the customer while a delivery is on its way, even when the screen is off. Sharing stops when the delivery ends.</string>
+	<string>KOMORIKO Rider shares your position with your warehouse while you are on shift and with the customer during a delivery, even when the screen is off. Sharing stops when you take a break, end your shift or sign out.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>KOMORIKO Rider shares your position with the customer while a delivery is on its way, even when the screen is off. Sharing stops when the delivery ends.</string>
+	<string>KOMORIKO Rider shares your position with your warehouse while you are on shift and with the customer during a delivery, even when the screen is off. Sharing stops when you take a break, end your shift or sign out.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>KOMORIKO Rider lets you choose photos from your library to attach to a support ticket (for example a damaged parcel) or to send a document such as your driver licence or vehicle insurance.</string>
 	<key>NSCameraUsageDescription</key>

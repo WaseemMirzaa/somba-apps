@@ -1,6 +1,6 @@
 /* Texte affiché dans les demandes du système et sur l’écran d’accueil (français). */
 "CFBundleDisplayName" = "KOMORIKO Livreur";
-"NSLocationWhenInUseUsageDescription" = "KOMORIKO Livreur partage votre position avec le client pendant une livraison, même lorsque l’écran est éteint. Le partage s’arrête à la fin de la livraison.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "KOMORIKO Livreur partage votre position avec le client pendant une livraison, même lorsque l’écran est éteint. Le partage s’arrête à la fin de la livraison.";
+"NSLocationWhenInUseUsageDescription" = "KOMORIKO Livreur partage votre position avec votre entrepôt pendant votre service et avec le client pendant une livraison, même lorsque l’écran est éteint. Le partage s’arrête quand vous faites une pause, terminez votre service ou vous déconnectez.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "KOMORIKO Livreur partage votre position avec votre entrepôt pendant votre service et avec le client pendant une livraison, même lorsque l’écran est éteint. Le partage s’arrête quand vous faites une pause, terminez votre service ou vous déconnectez.";
 "NSPhotoLibraryUsageDescription" = "KOMORIKO Livreur vous permet de choisir des photos de votre photothèque à joindre à un ticket d’assistance (par exemple un colis abîmé) ou à envoyer un document comme votre permis de conduire ou l’assurance de votre véhicule.";
 "NSCameraUsageDescription" = "KOMORIKO Livreur utilise l’appareil photo pour photographier un colis à la porte comme preuve de livraison, prendre une photo à joindre à un ticket d’assistance (par exemple un colis abîmé) ou envoyer un document comme votre permis de conduire ou l’assurance de votre véhicule.";

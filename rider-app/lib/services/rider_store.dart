@@ -7,7 +7,6 @@ import 'compliance_store.dart';
 import 'location_reporter.dart';
 import 'models.dart';
 import 'notification_sound.dart';
-import 'position_beacon.dart';
 import 'trace_store.dart';
 import 'parcels.dart';
 import 'earnings_store.dart';
@@ -42,11 +41,9 @@ class RiderStore extends ChangeNotifier {
 
   AuthService _auth = AuthService();
   final _socket = SocketService();
-  /// Reports the GPS position while a delivery is `in_transit` (tests swap in a fake).
+  /// The ONE location source: it follows the delivery that is `in_transit` and, while the rider is clocked in and not on a
+  /// break, reports `rider:position` (also in the background). Tests swap in a fake.
   LocationReporter location = LocationReporter();
-
-  /// Reports the position of a clocked-in rider while no delivery is on the road (`rider:position`; tests swap in a fake).
-  PositionBeacon beacon = PositionBeacon();
 
   ConnStatus status = ConnStatus.disconnected;
   BackendUser? user;
@@ -189,8 +186,8 @@ class RiderStore extends ChangeNotifier {
     _safetyTimer = null;
     _pushTimer?.cancel();
     _pushTimer = null;
+    location.stopShift();
     await location.stop();
-    beacon.stop();
     // Stop pushes to this device before the token disappears.
     if (_socket.isConnected && _deviceToken != null) {
       unawaited(request('devices:unregister', {'token': _deviceToken}).catchError((_) {}));
@@ -812,17 +809,22 @@ class RiderStore extends ChangeNotifier {
     final shift = ShiftStore.instance.summary?.status;
     final wanted = user != null && status == ConnStatus.connected && shift == ShiftStatus.on && !location.running && !myTasks.any((t) => t.status == 'in_transit');
     if (!wanted) {
-      beacon.stop();
+      location.stopShift();
       return;
     }
-    beacon.start(access: location.checkAccess, send: sendPosition);
+    final s = Strings.current;
+    unawaited(location.startShift(sendPosition, notice: TrackingNotice(title: s.shiftBgTitle, text: s.shiftBgText, channel: s.shiftBgChannel)));
   }
 
   /// Start or stop the position reports to match the shift and the road (after clocking in, once the permission is in place).
   void syncBeacon() => _syncBeacon();
 
+  /// One `rider:position`. The server throttles (a write needs 15 s or 30 m) and answers `off_shift` for a rider who just
+  /// clocked out or went on a break: both are normal, so nothing is shown and the next fix simply tries again.
   Future<void> sendPosition(double lat, double lng) async {
-    await request('rider:position', {'lat': lat, 'lng': lng});
+    try {
+      await request('rider:position', {'lat': lat, 'lng': lng});
+    } catch (_) {/* quiet: background report, not a rider action */}
   }
 
   void _syncLocation() {

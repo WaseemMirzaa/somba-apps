@@ -353,7 +353,7 @@ Map<String, dynamic> parcelJson(String id, String runId, {String status = 'picke
 
 /// A location reporter whose permission the test controls; it never touches a sensor and records what was asked of it.
 class FakeLocationReporter extends LocationReporter {
-  FakeLocationReporter(this.access);
+  FakeLocationReporter(this.access, {super.source, super.currentFix});
 
   /// What the phone says now (a test changes it to play "the rider allowed it in the settings").
   LocationAccess access;
