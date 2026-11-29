@@ -1941,8 +1941,9 @@ Call with `socket.emit(event, payload, ack)`; the ack is always `{ ok: true, dat
 
 | Event | Who may call | Payload | Behaviour / rules |
 |---|---|---|---|
-| `rider:workStats` | rider (own; other roles refused) | `—` | Work stats, no pay (riders are salaried): `{ totalTasks, completed, active, failed, completedToday, completedLast7Days, successRate, byKind: [{kind,count}], delivered }` |
-| `rider:earnings` | rider (own) | `—` | Deprecated alias of `rider:workStats`, same payload |
+| `rider:workStats` | rider (own; other roles refused) | `—` | Work stats, no money: `{ totalTasks, completed, active, failed, completedToday, completedLast7Days, successRate, byKind: [{kind,count}], delivered, pickups, deliveries, parcels }` |
+| `rider:earnings` | rider (own) | `{ period?, cursor?, limit? }` | The rider's per-parcel incentive: totals today / this week / pay period and the lines (docs/contracts/rider-incentives.md). With no body, or an empty one, it is the deprecated alias of `rider:workStats` |
+| `riderPay:list` / `approve` / `markPaid` / `void` / `export` / `hubRates` / `setHubRate` | `admin`, `admin_finance` (a warehouse manager reads their own warehouse) | see contract | Rider pay: approve, mark paid with a reference, void with a reason, CSV |
 | `rider:tasks` | rider | `—` | Own tasks + open pool |
 
 #### `campaigns:*`

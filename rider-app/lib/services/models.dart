@@ -752,9 +752,10 @@ class WorkStatsKind {
       );
 }
 
-/// The server's work stats for the rider (`rider:workStats`). Riders are salaried: there is no pay in here, only the
-/// workload. [completed] counts every finished leg,
+/// The server's work stats for the rider (`rider:workStats`): the workload, never money (the per-parcel incentive is
+/// `rider:earnings`, see earnings_models.dart). [completed] counts every finished leg,
 /// not only customer deliveries; [successRate] is a whole percent, null until a task has finished or failed.
+/// [pickups] / [deliveries] / [parcels] are the boxes the rider brought to a warehouse and handed over (0 from an older server).
 class WorkStatsDto {
   final int totalTasks;
   final int completed;
@@ -764,6 +765,9 @@ class WorkStatsDto {
   final int completedLast7Days;
   final int? successRate;
   final List<WorkStatsKind> byKind;
+  final int pickups;
+  final int deliveries;
+  final int parcels;
 
   const WorkStatsDto({
     this.totalTasks = 0,
@@ -774,6 +778,9 @@ class WorkStatsDto {
     this.completedLast7Days = 0,
     this.successRate,
     this.byKind = const [],
+    this.pickups = 0,
+    this.deliveries = 0,
+    this.parcels = 0,
   });
 
   factory WorkStatsDto.fromJson(Map<String, dynamic> j) => WorkStatsDto(
@@ -784,6 +791,9 @@ class WorkStatsDto {
         completedToday: (j['completedToday'] as num?)?.toInt() ?? 0,
         completedLast7Days: (j['completedLast7Days'] as num?)?.toInt() ?? 0,
         successRate: (j['successRate'] as num?)?.round(),
+        pickups: (j['pickups'] as num?)?.toInt() ?? 0,
+        deliveries: (j['deliveries'] as num?)?.toInt() ?? 0,
+        parcels: (j['parcels'] as num?)?.toInt() ?? 0,
         byKind: [
           for (final k in (j['byKind'] as List?) ?? const [])
             if (k is Map) WorkStatsKind.fromJson(k.map((a, b) => MapEntry(a.toString(), b))),

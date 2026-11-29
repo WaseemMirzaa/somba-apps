@@ -6,6 +6,7 @@ import { DetailSection, InfoGrid } from "@/components/ui/info-grid";
 import { PageHeader } from "@/components/ui/page-header";
 import { HubScopeBar } from "@/components/warehouse/hub-scope";
 import { HubOpsSettingsCard } from "@/components/warehouse/hub-ops-settings";
+import { HubIncentiveRates } from "@/components/warehouse/hub-incentive-rates";
 import { useLocale } from "@/context/locale-context";
 import { useRealtime } from "@/context/realtime-context";
 import { socketClient } from "@/lib/realtime/socket-client";
@@ -59,6 +60,7 @@ export default function WarehouseSettingsPage() {
       />
       <HubScopeBar />
       <HubOpsSettingsCard />
+      <HubIncentiveRates />
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <DetailSection title={fr ? "Livraison" : "Delivery"}>

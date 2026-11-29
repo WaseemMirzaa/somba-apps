@@ -10,6 +10,7 @@ import 'notification_sound.dart';
 import 'position_beacon.dart';
 import 'trace_store.dart';
 import 'parcels.dart';
+import 'earnings_store.dart';
 import 'push_service.dart';
 import 'rider_focus.dart';
 import 'round.dart' as round;
@@ -59,6 +60,9 @@ class RiderStore extends ChangeNotifier {
 
   /// Public setting: when true the customer's 4-digit code is needed to deliver.
   bool requireDeliveryCode = false;
+
+  /// The platform pays a per-parcel incentive (the public setting `riderIncentivesEnabled`): the Work screen shows its Earnings card. The rates never reach the app.
+  bool incentivesEnabled = false;
 
 
   /// Home warehouse (null until loaded, or for an older server).
@@ -207,9 +211,11 @@ class RiderStore extends ChangeNotifier {
     SupportStore.instance.clear();
     ShiftStore.instance.clear();
     TraceStore.instance.clear();
+    EarningsStore.instance.clear();
     ComplianceStore.instance.clear();
     stats = const WorkStatsDto();
     requireDeliveryCode = false;
+    incentivesEnabled = false;
     location.promptsAllowed = true;
     lastLocationAccess = null;
     assignment = null;
@@ -400,6 +406,10 @@ class RiderStore extends ChangeNotifier {
     });
     // An administrator changed a public setting (the delivery code): the screens follow at once.
     _socket.on('settings:updated', applySettingsPush);
+    // A line of the rider's per-parcel incentive was earned, approved, paid or voided: read the totals again.
+    _socket.on('earnings:updated', (_) {
+      if (incentivesEnabled) unawaited(EarningsStore.instance.load());
+    });
     _socket.on('support:updated', (d) => SupportStore.instance.applyPush(d));
     // The rider's shift changed (here, on another phone, or the server closed a forgotten shift).
     _socket.on('shift:updated', ShiftStore.instance.applyPush);
@@ -430,7 +440,19 @@ class RiderStore extends ChangeNotifier {
   void applySettingsPush(dynamic d) {
     if (d is! Map) return;
     if (d.containsKey('requireDeliveryCode')) requireDeliveryCode = '${d['requireDeliveryCode']}' == 'true';
+    if (d.containsKey('riderIncentivesEnabled')) _setIncentives('${d['riderIncentivesEnabled']}' == 'true');
     notifyListeners();
+  }
+
+  /// The incentive switch changed (a push or a read): the Earnings card appears or goes, and its numbers are read when it appears.
+  void _setIncentives(bool on) {
+    if (incentivesEnabled == on) return;
+    incentivesEnabled = on;
+    if (on) {
+      unawaited(EarningsStore.instance.load());
+    } else {
+      EarningsStore.instance.clear();
+    }
   }
 
   Timer? _pushTimer;
@@ -635,6 +657,7 @@ class RiderStore extends ChangeNotifier {
     try {
       final m = _map(await request('settings:get'));
       requireDeliveryCode = '${m['requireDeliveryCode']}' == 'true';
+      if (m.containsKey('riderIncentivesEnabled')) _setIncentives('${m['riderIncentivesEnabled']}' == 'true');
     } catch (_) {/* keep the last known value */}
   }
 

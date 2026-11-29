@@ -67,6 +67,7 @@ import { RiderService } from '../warehouse/rider.service';
 import { CampaignsService } from '../flows/campaigns.service';
 import { ReplacementsService } from '../flows/replacements.service';
 import { ExchangesService } from '../flows/exchanges.service';
+import { IncentivesService } from '../incentives/incentives.service';
 import { RealtimeEmitter } from './realtime-emitter';
 import type {
   DeliveryStatus,
@@ -185,6 +186,7 @@ export class RealtimeGateway
     private readonly logistics: LogisticsService,
     private readonly emitter: RealtimeEmitter,
     private readonly throttle: WsThrottleInterceptor,
+    private readonly incentives: IncentivesService,
   ) {}
 
   /**
@@ -2316,7 +2318,7 @@ export class RealtimeGateway
   }
 
   // ---- Rider work stats ---------------------------------------------------
-  /** Riders are salaried: this is their workload (tasks done, failed, success rate), never pay. Riders only. */
+  /** The rider's workload (tasks done, failed, success rate, pickups, deliveries and parcels). The money is `rider:earnings`. Riders only. */
   @SubscribeMessage('rider:workStats')
   async riderWorkStats(@ConnectedSocket() client: AuthedSocket) {
     try {
@@ -2328,10 +2330,22 @@ export class RealtimeGateway
     }
   }
 
-  /** Deprecated alias of `rider:workStats` so an older installed app still gets an answer. */
+  /**
+   * `rider:earnings { period?, cursor?, limit? }`: the rider's own per-parcel incentive totals (today, this week, the pay period)
+   * and lines (docs/contracts/rider-incentives.md). Called with no body, or an empty one, it is still the deprecated alias of
+   * `rider:workStats`, so an older installed app that asks for work stats under this name keeps its answer; the new app always
+   * sends at least `limit`.
+   */
   @SubscribeMessage('rider:earnings')
-  async riderEarnings(@ConnectedSocket() client: AuthedSocket) {
-    return this.riderWorkStats(client);
+  async riderEarnings(@ConnectedSocket() client: AuthedSocket, @MessageBody() body?: { period?: unknown; cursor?: unknown; limit?: unknown } | null) {
+    if (body === undefined || body === null || (typeof body === 'object' && Object.keys(body).length === 0)) return this.riderWorkStats(client);
+    try {
+      const user = this.requireUser(client);
+      if (user.role !== 'rider') return fail('Riders only.');
+      return ok(await this.incentives.forRider(user.id, typeof body === 'object' ? body : {}));
+    } catch (e) {
+      return fail((e as Error).message);
+    }
   }
 
   /** The rider's delivery queue, enriched with order snapshots. */

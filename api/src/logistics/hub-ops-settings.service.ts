@@ -5,7 +5,7 @@ import { AuditLog, Hub, HubOpsSettings } from '../database/entities';
 import { AUDIT_ROLES } from '../common/role-groups';
 import { RealtimeEmitter } from '../realtime/realtime-emitter';
 import { str } from '../common/validate';
-import { DEFAULT_HUB_OPS, EDITABLE_HUB_OPS, HubOps, isWorkingNow, mergeHubOps } from './hub-ops-rules';
+import { DEFAULT_HUB_OPS, EDITABLE_HUB_OPS, HUB_RATE_FIELDS, HubOps, isWorkingNow, mergeHubOps } from './hub-ops-rules';
 import { Actor } from './logistics.service';
 import { parseBagCapacity } from './return-trip-rules';
 import { DESK_ROLES, tierAllows } from './tiers';
@@ -31,7 +31,13 @@ const toOps = (row: HubOpsSettings): HubOps => ({
   deliveryTargetHours: row.deliveryTargetHours,
   returnTripRadiusKm: Number(row.returnTripRadiusKm ?? DEFAULT_HUB_OPS.returnTripRadiusKm),
   bagCapacity: parseBagCapacity(row.bagCapacity),
+  ratePickupUsd: row.ratePickupUsd ?? null,
+  rateDeliveryUsd: row.rateDeliveryUsd ?? null,
 });
+
+/** Admin roles that set money: the per-parcel incentive rates of a warehouse (the same two as the platform rates in Settings / Finance). */
+export const HUB_RATE_ADMINS = ['admin', 'admin_finance'];
+export const HUB_RATE_REFUSED = 'Only finance admins can change the rider incentive rates of a warehouse.';
 
 /**
  * Per-warehouse operating settings: read by the desk, the aged-parcel job, auto-assignment, batches and analytics; edited by
@@ -74,12 +80,17 @@ export class HubOpsSettingsService {
   /** Validate, save, audit and announce a change. Only the fields in {@link EDITABLE_HUB_OPS} are read. */
   async update(actor: Actor, hubIdRaw: unknown, patch: unknown): Promise<HubOpsView> {
     const hubId = str(hubIdRaw, 'Warehouse', { max: 64 });
-    if (!this.canEdit(actor, hubId)) throw new Error('Only the warehouse manager or an operations admin can change these settings.');
+    // A finance admin may set the rates only (they reach this through `riderPay:setHubRate`); everyone else the other fields.
+    if (actor.role !== 'admin_finance' && !this.canEdit(actor, hubId)) throw new Error('Only the warehouse manager or an operations admin can change these settings.');
     const hub = await this.hubs.findOne({ where: { id: hubId } });
     if (!hub) throw new Error('Warehouse not found.');
     const before = await this.ops(hubId);
     const next = mergeHubOps(before, patch);
     const changed = EDITABLE_HUB_OPS.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+    // The rates are money: a manager or an operations admin sees them but only a finance admin changes them, and a finance admin changes nothing else.
+    const isRate = (k: string) => (HUB_RATE_FIELDS as readonly string[]).includes(k);
+    if (changed.some(isRate) && !HUB_RATE_ADMINS.includes(actor.role)) throw new Error(HUB_RATE_REFUSED);
+    if (actor.role === 'admin_finance' && changed.some((k) => !isRate(k))) throw new Error('Only the warehouse manager or an operations admin can change these settings.');
     const row = (await this.repo.findOne({ where: { hubId } })) ?? this.repo.create({ hubId });
     Object.assign(row, {
       workStart: next.workStart,
@@ -95,6 +106,8 @@ export class HubOpsSettingsService {
       deliveryTargetHours: next.deliveryTargetHours,
       returnTripRadiusKm: next.returnTripRadiusKm,
       bagCapacity: JSON.stringify(next.bagCapacity),
+      ratePickupUsd: next.ratePickupUsd,
+      rateDeliveryUsd: next.rateDeliveryUsd,
       updatedById: actor.id,
       updatedByName: actor.name,
     } satisfies Partial<HubOpsSettings>);

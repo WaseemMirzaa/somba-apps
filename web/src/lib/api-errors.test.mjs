@@ -276,3 +276,21 @@ test("wallet switch: the refusals the server sends while the wallet is off map t
   assert.match(localizeApiError("This exchange costs more than the original item and the wallet is not available right now. Choose an item of the same price or less.", "fr"), /même prix ou moins cher/);
   assert.equal(localizeApiError("The wallet is not available right now.", "en"), "The wallet is not available right now.");
 });
+
+test("rider incentive errors map to French (docs/contracts/rider-incentives.md)", () => {
+  const fr = (m) => localizeApiError(m, "fr");
+  assert.equal(fr("Only finance admins can approve, pay or void rider pay."), "Seuls les administrateurs financiers peuvent approuver, payer ou annuler la rémunération des livreurs.");
+  assert.equal(fr("Only finance admins and warehouse managers can see rider pay."), "Seuls les administrateurs financiers et les responsables d'entrepôt peuvent voir la rémunération des livreurs.");
+  assert.equal(fr("Only finance admins can change the rider incentive rates of a warehouse."), "Seuls les administrateurs financiers peuvent modifier les tarifs de prime des livreurs d'un entrepôt.");
+  assert.equal(fr("Only approved lines can be marked paid. Approve them first."), "Seules les lignes approuvées peuvent être marquées payées. Approuvez-les d'abord.");
+  assert.equal(fr("There are no pending lines to approve."), "Il n'y a aucune ligne en attente à approuver.");
+  assert.equal(fr("Those lines cannot be voided."), "Ces lignes ne peuvent pas être annulées.");
+  assert.equal(fr("Choose at least one line."), "Choisissez au moins une ligne.");
+  assert.equal(fr("Choose the lines or a period."), "Choisissez les lignes ou une période.");
+  assert.equal(fr("Choose a valid pay period."), "Choisissez une période de paie valide.");
+  assert.equal(fr("Choose at most 2000 lines at a time."), "Choisissez 2000 lignes au maximum à la fois.");
+  assert.equal(fr("Pickup rate must be a number between 0 and 100."), "Le tarif de collecte doit être un nombre entre 0 et 100.");
+  assert.equal(fr("Delivery rate must have at most two decimals."), "Le tarif de livraison : deux décimales au maximum.");
+  assert.equal(fr("Rider incentives switch must be one of: true, false."), "L'option de prime des livreurs doit être « vrai » ou « faux ».");
+  assert.equal(localizeApiError("Those lines cannot be voided.", "en"), "Those lines cannot be voided.");
+});

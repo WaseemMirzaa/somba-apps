@@ -4,7 +4,8 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
  * How one warehouse runs its floor (managers and admins edit it): working hours, the largest batch, whether new tasks
  * are given to a rider automatically, the ages at which an open parcel raises an alert, and the delivery-time target
  * the analytics measure against. A warehouse with no row uses the defaults in `logistics/hub-ops-rules.ts`.
- * Riders are salaried and never accept or refuse: auto-assignment assigns, exactly as a supervisor would.
+ * Riders never accept or refuse: auto-assignment assigns, exactly as a supervisor would. The per-parcel incentive rates of the
+ * warehouse (R6 / T2) are an override of the platform's two rates (null = use the platform rate); finance admins set them.
  */
 @Entity('hub_ops_settings')
 export class HubOpsSettings {
@@ -57,6 +58,13 @@ export class HubOpsSettings {
   /** A customer delivery is on time when it is handed over within this many hours of opening at the warehouse. */
   @Column({ type: 'double', default: 24 })
   deliveryTargetHours: number;
+
+  /** USD per parcel picked up / handed over at this warehouse; null = the platform rate (`riderRatePickupUsd` / `riderRateDeliveryUsd`). */
+  @Column({ type: 'double', nullable: true })
+  ratePickupUsd: number | null;
+
+  @Column({ type: 'double', nullable: true })
+  rateDeliveryUsd: number | null;
 
   @Column({ type: 'varchar', length: 36, nullable: true })
   updatedById: string | null;

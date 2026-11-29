@@ -3,6 +3,7 @@
 
 import 'shift_messages.dart';
 import 'trace_messages.dart' show kTraceMessages;
+import 'incentive_messages.dart' show kIncentiveMessages;
 import 'compliance_messages.dart' show kComplianceMessages;
 import 'parcel_messages.dart' show kParcelMessages;
 import 'round_messages.dart' show kRoundMessages;
@@ -11,6 +12,7 @@ import 'round_messages.dart' show kRoundMessages;
 const Map<String, (String, String)> kMessages = {
   ...kShiftMessages,
   ...kTraceMessages,
+  ...kIncentiveMessages,
   ...kComplianceMessages,
   ...kParcelMessages,
   ...kRoundMessages,

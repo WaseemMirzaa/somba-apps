@@ -98,6 +98,10 @@ const RULES: Rule[] = [
   [/^(\S+) -> (\S+) · (\d+) parcel\(s\)$/, (m) => `${m[1]} -> ${m[2]} · ${m[3]} colis`],
   [/^(\S+) · (\d+) missing$/, (m) => `${m[1]} · ${m[2]} manquant${m[2] === '1' ? '' : 's'}`],
   // Areas and warehouse
+  // Rider incentives (R6 / T2): approving, paying and voiding lines of rider pay
+  [/^(\d+) line\(s\) · \$([\d.]+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${usd(m[2])}`],
+  [/^(\d+) line\(s\) · \$([\d.]+) · ref (.+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${usd(m[2])} · réf. ${m[3]}`],
+  [/^(\d+) line\(s\) · (.+)$/, (m) => `${m[1]} ligne${m[1] === '1' ? '' : 's'} · ${m[2]}`],
   [/^(\d+) area\(s\)$/, (m) => `${m[1]} zone${m[1] === '1' ? '' : 's'}`],
   [
     /^Bin (\S+): (\d+) line\(s\) counted, variance ([+-]?\d+)(?: \((.*)\))?$/,

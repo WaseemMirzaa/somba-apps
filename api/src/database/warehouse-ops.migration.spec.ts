@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { ENTITIES } from './entities';
 import { WarehouseOps1793200000004 } from './migrations/1793200000004-WarehouseOps';
 import { ReturnTripSettings1793630000001 } from './migrations/1793630000001-ReturnTripSettings';
+import { RiderIncentives1793620000001 } from './migrations/1793620000001-RiderIncentives';
 
 /** The warehouse-operations migration runs on SQLite (tests, local dev) as on MySQL (production), and matches the entities. */
 describe('WarehouseOps migration (SQLite)', () => {
@@ -22,11 +23,12 @@ describe('WarehouseOps migration (SQLite)', () => {
   };
   const cols = async (db: DataSource, table: string) => (await db.query(`PRAGMA table_info("${table}")`)).map((c: { name: string }) => c.name).sort();
 
-  it('creates both tables with the columns the entities use', async () => {
+  it('creates both tables with the columns the entities use (with the later migrations that add columns to them)', async () => {
     await run('up');
-    // R6 / T3 adds the return-trip radius and bag capacities to the settings table.
+    // R6 / T2 adds the warehouse incentive rates (and creates `rider_earnings`, not compared here), then R6 / T3 the return-trip radius and bag capacities.
     const q = ds.createQueryRunner();
     try {
+      await new RiderIncentives1793620000001().up(q);
       await new ReturnTripSettings1793630000001().up(q);
     } finally {
       await q.release();

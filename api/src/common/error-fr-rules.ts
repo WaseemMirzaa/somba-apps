@@ -209,6 +209,8 @@ const OWN_RULES: FrRule[] = [
   [/^Assign a rider before handing (.+) over\.$/, (m) => `Assignez un livreur avant de remettre ${m[1]}.`],
   [/^Boxes must be a whole number from 1 to (\d+)\.$/, (m) => `Le nombre de colis doit être un nombre entier de 1 à ${m[1]}.`],
   [/^Enter a whole number of (.+), at least 1\.$/, (m) => `Saisissez un nombre entier de ${m[1] === 'units' ? 'unités' : m[1]}, au moins 1.`],
+  [/^(.+) must have at most two decimals\.$/, (m) => `${fieldFr(m[1])} : deux décimales au maximum.`],
+  [/^Choose at most (\d+) lines at a time\.$/, (m) => `Choisissez ${m[1]} lignes au maximum à la fois.`],
   [/^Choose a period of at most (\d+) days\.$/, (m) => `Choisissez une période de ${m[1]} jours au maximum.`],
   [/^Choose a role: (.+)\.$/, (m) => `Choisissez un rôle : ${m[1]}.`],
 

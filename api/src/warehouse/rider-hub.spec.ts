@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { DeliveryTask, ENTITIES, Hub, Order, User } from '../database/entities';
+import { DeliveryTask, DeliveryTaskEvent, ENTITIES, Hub, Order, User } from '../database/entities';
 import { tasksOfHub } from '../logistics/hub-scope';
 import { RiderService } from './rider.service';
 
@@ -108,7 +108,32 @@ describe('riders, warehouses and tasks', () => {
     expect((await svc.workStats(me.id)).successRate).toBe(50);
   });
 
-  it('workStats: riders are salaried, so there is no money in the payload', async () => {
+  it('workStats: pickups, deliveries and parcels come from the trace ledger, each box once, whether or not incentives are on', async () => {
+    const h1 = await mkHub('H1');
+    const me = await mkRider(h1.id);
+    const other = await mkRider(h1.id);
+    const withLedger = new RiderService(ds.getRepository(DeliveryTask), ds.getRepository(Order), ds.getRepository(User), ds.getRepository(Hub), undefined, undefined, undefined, ds.getRepository(DeliveryTaskEvent));
+    const ev = (type: DeliveryTaskEvent['type'], kind: DeliveryTaskEvent['kind'], riderId: string, codes: string[] | null, meta: object | null = null) =>
+      ds.getRepository(DeliveryTaskEvent).save(
+        ds.getRepository(DeliveryTaskEvent).create({ taskId: `t${++seq}`, orderId: `o${seq}`, orderReference: `KOM-${seq}`, kind, type, riderId, hubId: h1.id, parcelCount: Math.max(1, codes?.length ?? 1), parcelIds: codes ? JSON.stringify(codes) : null, meta: meta ? JSON.stringify(meta) : null, at: new Date() }),
+      );
+    await ev('scanned_in', 'pickup', me.id, ['A', 'B']);
+    await ev('delivered', 'delivery', me.id, ['A', 'B']);
+    await ev('delivered', 'delivery', me.id, ['A', 'B'], { sharedBy: 2 }); // a sibling order repeats the same boxes
+    await ev('delivered', 'express', me.id, ['C']);
+    await ev('delivered', 'delivery', me.id, null);
+    await ev('scanned_in', 'transfer', me.id, ['T']);
+    await ev('failed', 'delivery', me.id, ['F']);
+    await ev('delivered', 'delivery', me.id, ['Z'], { backfilled: true });
+    await ev('delivered', 'delivery', other.id, ['Y']);
+    const s = await withLedger.workStats(me.id);
+    expect(s).toMatchObject({ pickups: 3, deliveries: 4, parcels: 7 }); // pickup A,B + express C; deliveries A,B + express C + the one with no label
+    expect(await withLedger.workStats(me.id)).toEqual({ ...s }); // same answer again
+    expect((await withLedger.workStats(other.id)).parcels).toBe(1);
+    expect(await svc.workStats(me.id)).toMatchObject({ pickups: 0, deliveries: 0, parcels: 0 }); // no ledger wired: zeros, not a crash
+  });
+
+  it('workStats: there is no money in the payload (the incentive is `rider:earnings`)', async () => {
     const h1 = await mkHub('H1');
     const me = await mkRider(h1.id);
     await mkTask({ orderId: 'o1', riderId: me.id, status: 'delivered', hubId: h1.id });
@@ -122,7 +147,7 @@ describe('riders, warehouses and tasks', () => {
   it('workStats: a rider with nothing done has zeros, no rate and an empty breakdown', async () => {
     const me = await mkRider(null);
     expect(await svc.workStats(me.id)).toEqual({
-      totalTasks: 0, completed: 0, active: 0, failed: 0, completedToday: 0, completedLast7Days: 0, successRate: null, byKind: [], delivered: 0,
+      totalTasks: 0, completed: 0, active: 0, failed: 0, completedToday: 0, completedLast7Days: 0, successRate: null, byKind: [], delivered: 0, pickups: 0, deliveries: 0, parcels: 0,
     });
   });
 

@@ -27,6 +27,7 @@ import { OpsModule } from './ops/ops.module';
 import { WarehouseModule } from './warehouse/warehouse.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { TraceModule } from './trace/trace.module';
+import { IncentivesModule } from './incentives/incentives.module';
 import { LogisticsModule } from './logistics/logistics.module';
 import { GeoModule } from './geo/geo.module';
 import { FlowsModule } from './flows/flows.module';
@@ -75,6 +76,7 @@ import { RiderComplianceModule } from './rider-compliance/rider-compliance.modul
     WarehouseModule,
     ShiftsModule,
     TraceModule,
+    IncentivesModule,
     GeoModule,
     LogisticsModule,
     FlowsModule,

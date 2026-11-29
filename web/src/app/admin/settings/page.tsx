@@ -9,6 +9,7 @@ import { useRealtime } from "@/context/realtime-context";
 import { useMarket } from "@/context/market-context";
 import { useToast } from "@/context/toast-context";
 import { adminBreadcrumb } from "@/lib/admin-i18n";
+import { RiderIncentivesCard } from "@/components/rider-pay/rider-incentives-card";
 import { PlansEditor } from "@/components/admin/plans-editor";
 import { SellerPortalDefaults } from "@/components/admin/seller-portal-access";
 import { TranslationsStatusPanel } from "@/components/admin/translations-status-panel";
@@ -368,6 +369,8 @@ export default function AdminSettingsPage() {
               </div>
             </div>
           ))}
+
+          <RiderIncentivesCard />
 
           <div className="card-premium space-y-3 p-6">
             <h3 className="font-semibold">{fr ? "Portail vendeur : sections après-vente" : "Seller portal: after-sale sections"}</h3>

@@ -13,6 +13,7 @@
 
 import { paymentMethodId } from '../common/payment-method';
 import { COMMERCE_BODIES, COMMERCE_TITLES } from './localize-commerce';
+import { INCENTIVE_BODIES, INCENTIVE_TITLES } from './localize-incentives';
 
 export interface NoticeText {
   title: string;
@@ -223,6 +224,7 @@ const RIDER_DOCUMENTS: Record<string, string> = {
 
 const TITLES: Record<string, string> = {
   ...COMMERCE_TITLES,
+  ...INCENTIVE_TITLES,
   // The customer app's own list
   'Approve your payment': 'Validez votre paiement',
   'Complete your payment': 'Finalisez votre paiement',
@@ -417,6 +419,7 @@ const BODIES: Rule[] = [
   [/^(.+): \$([\d.]+) off$/, (m) => `${m[1]} : ${moneyFr(m[2])} de réduction`],
   // Commerce notices (stock, flash sales, invoices…): before the general "X is now Y." rule below
   ...COMMERCE_BODIES,
+  ...INCENTIVE_BODIES,
   // Seller platform: team, security, storefront
   [/^(.+) invited you to join their store team \((\w+)\)\.$/, (m) => `${m[1]} vous invite à rejoindre l’équipe de sa boutique (${pick(TEAM_ROLES, m[2])}).`],
   [/^(.+) joined your store team as (\w+)\.$/, (m) => `${m[1]} a rejoint l’équipe de votre boutique en tant que ${pick(TEAM_ROLES, m[2])}.`],

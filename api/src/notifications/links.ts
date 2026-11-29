@@ -93,6 +93,7 @@ export function linkFor(role: string | null | undefined, type: string | null | u
     case 'rider':
       if (t === 'task') return pick(`/rider/tasks/${id}`, '/rider/tasks');
       if (t === 'support') return pick(`/rider/support/${id}`, '/rider/support');
+      if (t === 'earnings') return '/rider/work'; // an incentive line was paid
       return '/rider/notifications';
   }
 }
