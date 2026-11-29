@@ -2,13 +2,14 @@ import type { DeliveryKind } from '../database/entities';
 import { num, oneOf, str } from '../common/validate';
 import { CUSTOMER_KINDS } from './leg-rules';
 import { BagCapacity, DEFAULT_BAG_CAPACITY, RETURN_TRIP_RADIUS_DEFAULT, mergeBagCapacity, radiusOf } from './return-trip-rules';
+import { rateUsd } from '../incentives/incentive-rules';
 
 /**
  * Warehouse operations rules as pure functions (no I/O): the settings and their validation, working hours, the aged-parcel
  * alert levels, and the auto-assignment choice. The services around them only read and write.
  *
- * Riders are salaried and the warehouse assigns every task: nothing here has a rider accept, refuse or switch
- * themselves on duty, and nothing measures pay.
+ * The warehouse assigns every task: nothing here has a rider accept, refuse or switch themselves on duty. The only money here
+ * is the optional per-parcel incentive rate override of the warehouse (decided and paid by finance, never by the floor).
  */
 
 /** What one warehouse's floor runs on (the columns of `hub_ops_settings` that clients see and edit). */
@@ -28,6 +29,9 @@ export interface HubOps {
   returnTripRadiusKm: number;
   /** The boxes a rider's bag holds, by vehicle type. */
   bagCapacity: BagCapacity;
+  /** Per-parcel incentive rate override in USD of this warehouse (null = the platform rate). */
+  ratePickupUsd: number | null;
+  rateDeliveryUsd: number | null;
 }
 
 /** `least_busy`: the rider with the fewest open tasks. `near_rider`: for a seller pickup, the clocked-in rider nearest to the seller (see return-trip-rules). */
@@ -47,6 +51,8 @@ export const DEFAULT_HUB_OPS: HubOps = {
   deliveryTargetHours: 24,
   returnTripRadiusKm: RETURN_TRIP_RADIUS_DEFAULT,
   bagCapacity: { ...DEFAULT_BAG_CAPACITY },
+  ratePickupUsd: null,
+  rateDeliveryUsd: null,
 };
 
 export const BATCH_SIZE_MAX = 200;
@@ -87,7 +93,10 @@ function days(v: unknown): number[] {
 }
 
 /** The fields a manager or admin may send; anything else is ignored. */
-export const EDITABLE_HUB_OPS = ['workStart', 'workEnd', 'workDays', 'timezone', 'batchSize', 'autoAssign', 'autoAssignRule', 'agedLevels', 'deliveryTargetHours', 'returnTripRadiusKm', 'bagCapacity'] as const;
+export const EDITABLE_HUB_OPS = ['workStart', 'workEnd', 'workDays', 'timezone', 'batchSize', 'autoAssign', 'autoAssignRule', 'agedLevels', 'deliveryTargetHours', 'returnTripRadiusKm', 'bagCapacity', 'ratePickupUsd', 'rateDeliveryUsd'] as const;
+
+/** The incentive rate fields of a patch: only finance admins may send them (`HubOpsSettingsService.update`). */
+export const HUB_RATE_FIELDS = ['ratePickupUsd', 'rateDeliveryUsd'] as const;
 
 /**
  * Merge a patch onto the current settings and validate the RESULT (so changing one age cannot leave the three out of
@@ -118,6 +127,10 @@ export function mergeHubOps(current: HubOps, patch: unknown): HubOps {
   if (has('deliveryTargetHours')) next.deliveryTargetHours = num(p.deliveryTargetHours, 'Delivery-time target', { min: 1, max: TARGET_HOURS_MAX });
   if (has('returnTripRadiusKm')) next.returnTripRadiusKm = radiusOf(p.returnTripRadiusKm);
   if (has('bagCapacity')) next.bagCapacity = mergeBagCapacity(current.bagCapacity, p.bagCapacity);
+  // null (or an empty box) clears the override: the platform rate applies again.
+  for (const [key, label] of [['ratePickupUsd', 'Pickup rate'], ['rateDeliveryUsd', 'Delivery rate']] as const) {
+    if (has(key)) next[key] = p[key] === null || p[key] === '' ? null : rateUsd(p[key], label);
+  }
   if (!(minutesOf(next.workStart) < minutesOf(next.workEnd))) throw new Error('Closing time must be after opening time.');
   const [a, b, c] = next.agedLevels;
   if (!(a < b && b < c)) throw new Error('The alert ages must increase: level 1 < level 2 < level 3.');

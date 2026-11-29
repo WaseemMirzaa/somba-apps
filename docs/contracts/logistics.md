@@ -238,7 +238,7 @@ a staff member's list holds their own hub only).
   customer (pickup, transfer, return_to_seller) `shippingAddress` is null and the name is the first name only. On a customer leg `order.items` is **the leg's lines only** and `order.partial` is true when the leg brings only part of the order (§16).
 - `delivery:accept` → `{ok:false, error:"Your warehouse assigns your tasks. You cannot accept a task yourself."}`.
 - `delivery:unassigned` for a rider → `[]`.
-- `delivery:list` (rider) = my tasks. `rider:workStats` (riders only; any other role is refused with "Riders only.") -> `{ totalTasks, completed, active, failed, completedToday, completedLast7Days, successRate, byKind: [{ kind, count }], delivered }`. Riders are salaried: the platform pays nothing per task, so there is no money here. `completed` counts every finished leg (customer deliveries, seller pickups, transfers, return legs), `active` is everything not delivered or failed, `successRate` is `completed / (completed + failed)` as a whole percent (`null` when both are 0), `byKind` lists the kinds with at least one completed task in `DELIVERY_KINDS` order, counts only. `completedToday` / `completedLast7Days` use `deliveredAt` in UTC days (the last 7 days are today and the 6 before). `delivered` repeats `completed` for old clients and will be dropped one release later. `rider:earnings` is a deprecated alias with the same payload. Screens must call them tasks, not deliveries.
+- `delivery:list` (rider) = my tasks. `rider:workStats` (riders only; any other role is refused with "Riders only.") -> `{ totalTasks, completed, active, failed, completedToday, completedLast7Days, successRate, byKind: [{ kind, count }], delivered }`. There is no money here: a rider's per-parcel incentive is `rider:earnings` (see `docs/contracts/rider-incentives.md`). `pickups`, `deliveries` and `parcels` count the boxes the rider brought to a warehouse and handed over, from the trace ledger (a box once per leg kind; incentives on or off). `completed` counts every finished leg (customer deliveries, seller pickups, transfers, return legs), `active` is everything not delivered or failed, `successRate` is `completed / (completed + failed)` as a whole percent (`null` when both are 0), `byKind` lists the kinds with at least one completed task in `DELIVERY_KINDS` order, counts only. `completedToday` / `completedLast7Days` use `deliveredAt` in UTC days (the last 7 days are today and the 6 before). `delivered` repeats `completed` for old clients and will be dropped one release later. `rider:earnings` called with no body or an empty one is still a deprecated alias with the same payload; with any field (the new app sends `limit`) it is the incentive view. Screens must call them tasks, not deliveries.
 
 ## 8. Calling logistics from other modules (after-sale)
 
@@ -362,8 +362,10 @@ hub name), `orders.originBySeller` (text, JSON), `exchanges.attachments`.
 
 ## 14. Warehouse operations (round 2, workstream D): settings, aged parcels, auto-assignment, analytics
 
-New gateway `warehouse-ops.gateway.ts` (same Socket.IO server). Riders are salaried and the warehouse assigns every task: nothing here has a
-rider accept, refuse or switch on duty, and analytics carry **counts and times only, never pay**.
+New gateway `warehouse-ops.gateway.ts` (same Socket.IO server). The warehouse assigns every task: nothing here has a
+rider accept, refuse or switch on duty, and analytics carry **counts and times only, never pay**. The settings carry one money field pair that the
+floor only reads: `ratePickupUsd` / `rateDeliveryUsd`, the warehouse's own per-parcel incentive rates (`null` = the platform rate), changed by finance
+only (`docs/contracts/rider-incentives.md` §6).
 
 **Per-warehouse settings** (`hub_ops_settings`, one row per warehouse; none saved = defaults). A manager of the warehouse and `admin` /
 `admin_operations` edit them; the rest of the warehouse team and every admin read them. A staff member's own warehouse is always used (a

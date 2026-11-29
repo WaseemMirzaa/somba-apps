@@ -28,6 +28,7 @@ import {
   Warehouse,
   Truck,
   UserRound,
+  Banknote,
 } from "lucide-react";
 import type { WarehouseStaffRole } from "@/lib/admin-entities";
 
@@ -84,6 +85,8 @@ const WAREHOUSE_ROUTES: WarehouseNavItem[] = [
   { href: "/warehouse/exceptions", label: "exceptions", icon: AlertTriangle, tier: T.supervisor, nav: true },
   { href: "/warehouse/analytics", label: "analytics", icon: BarChart3, tier: T.manager, nav: true },
   { href: "/warehouse/hubs", label: "myWarehouse", icon: Warehouse, tier: T.manager, nav: true },
+  // The riders' per-parcel incentives of this warehouse, read only (finance approves and pays).
+  { href: "/warehouse/rider-pay", label: "riderPay", icon: Banknote, tier: T.manager, nav: true },
   { href: "/warehouse/settings", label: "settings", icon: Settings, tier: T.manager, nav: true },
 ];
 

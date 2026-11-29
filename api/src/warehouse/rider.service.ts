@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
-import { DELIVERY_KINDS, DeliveryTask, Hub, Order, User } from '../database/entities';
+import { DELIVERY_KINDS, DeliveryTask, DeliveryTaskEvent, Hub, Order, User } from '../database/entities';
+import { countParcels } from '../incentives/incentive-rules';
 import { LogisticsService } from '../logistics/logistics.service';
 import { ReturnTripService } from '../logistics/return-trip.service';
 import { CUSTOMER_KINDS } from '../logistics/leg-rules';
@@ -25,6 +26,7 @@ export class RiderService {
     private readonly logistics?: LogisticsService,
     private readonly coverage?: CoverageService,
     private readonly returnTrip?: ReturnTripService,
+    @Optional() @InjectRepository(DeliveryTaskEvent) private readonly events?: Repository<DeliveryTaskEvent>,
   ) {}
 
   /**
@@ -65,8 +67,9 @@ export class RiderService {
   }
 
   /**
-   * Work stats for a rider (grouped counts, not every task in memory). Riders are salaried: the platform pays nothing per
-   * task, so there is no money here.
+   * Work stats for a rider (grouped counts, not every task in memory). No money here: a rider's per-parcel incentive is
+   * `rider:earnings` (IncentivesService). `pickups` / `deliveries` / `parcels` count the parcels the rider has been credited
+   * for (box labels scanned in at a warehouse / handed over), from the trace ledger, whether or not incentives are switched on.
    * `completed` counts every finished leg of any kind (customer deliveries, seller pickups, transfers, return legs).
    * "Today" and "the last 7 days" are UTC calendar days (the API stores and compares dates in UTC): the last 7 days are
    * today and the 6 days before it. `delivered` repeats `completed` for app versions that predate work stats.
@@ -90,6 +93,7 @@ export class RiderService {
     const since = (from: Date) => this.tasks.count({ where: { riderId, status: 'delivered', deliveredAt: MoreThanOrEqual(from) } });
     const [completedToday, completedLast7Days] = await Promise.all([since(startOfToday), since(new Date(startOfToday.getTime() - 6 * DAY_MS))]);
     const finished = completed + failed;
+    const { pickups, deliveries } = await this.parcelCounts(riderId);
     return {
       totalTasks: sum(rows),
       completed,
@@ -99,8 +103,28 @@ export class RiderService {
       completedLast7Days,
       successRate: finished > 0 ? Math.round((completed / finished) * 100) : null,
       byKind: DELIVERY_KINDS.map((kind) => ({ kind, count: sum(done.filter((r) => r.kind === kind)) })).filter((k) => k.count > 0),
+      pickups,
+      deliveries,
+      parcels: pickups + deliveries,
       delivered: completed, // deprecated: old clients read this; drop it one release after the work-stats apps ship
     };
+  }
+
+  /** Parcels the rider brought to a warehouse and handed over, from the trace ledger (see `countParcels`). Zero where there is no ledger. */
+  private async parcelCounts(riderId: string): Promise<{ pickups: number; deliveries: number }> {
+    if (!this.events) return { pickups: 0, deliveries: 0 };
+    const rows = await this.events.find({ where: { riderId, type: In(['scanned_in', 'delivered']) }, select: { id: true, type: true, kind: true, riderId: true, parcelIds: true, meta: true } });
+    return countParcels(
+      rows.map((r) => {
+        let meta: Record<string, unknown> = {};
+        try {
+          meta = r.meta ? (JSON.parse(r.meta) as Record<string, unknown>) : {};
+        } catch {
+          /* a damaged meta counts as none */
+        }
+        return { type: r.type, kind: r.kind, riderId: r.riderId, parcelIds: r.parcelIds, meta };
+      }),
+    );
   }
 
   /** The order lines a customer leg carries, from its cargo (null for a legacy leg that carries the whole order). */

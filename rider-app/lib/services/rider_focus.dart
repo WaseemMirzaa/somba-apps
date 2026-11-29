@@ -12,6 +12,14 @@ class RiderFocus {
         supportOpen = false,
         supportId = null;
 
+  /// The Work tab (the Earnings card is there).
+  const RiderFocus.work()
+      : tab = workIndex,
+        deliveriesTab = null,
+        taskId = null,
+        supportOpen = false,
+        supportId = null;
+
   /// The support screen on top of Profile, straight into ticket [id] when given.
   const RiderFocus.support([String? id])
       : tab = profileIndex,
@@ -21,6 +29,7 @@ class RiderFocus {
         supportId = id;
 
   static const deliveriesIndex = 0;
+  static const workIndex = 1;
   static const profileIndex = 2;
 
   /// Deliveries sub-tabs.
@@ -61,6 +70,8 @@ RiderFocus riderFocusFor(String type, {String? entityId}) {
     case 'run':
     case 'order':
       return RiderFocus.deliveries(RiderFocus.active, taskId: entityId);
+    case 'earnings':
+      return const RiderFocus.work(); // an incentive was paid
     case 'support':
       return RiderFocus.support(entityId);
     default:

@@ -770,4 +770,15 @@ export const ERROR_FR_EXACT: Record<string, string> = {
   'You can follow up to 200 stores. Unfollow one first.': 'Vous pouvez suivre 200 boutiques au maximum. Cessez d’en suivre une d’abord.',
   'Your order is still being processed. Check My orders in a moment before trying again.': 'Votre commande est toujours en cours de traitement. Consultez Mes commandes dans un instant avant de réessayer.',
   'Your store is suspended: you can only view orders and earnings until it is reinstated.': 'Votre boutique est suspendue : vous ne pouvez consulter que les commandes et les gains jusqu’à sa réactivation.',
+
+  // ── rider incentives (R6 / T2) ──
+  'Only finance admins and warehouse managers can see rider pay.': 'Seuls les administrateurs financiers et les responsables d’entrepôt peuvent voir la rémunération des livreurs.',
+  'Only finance admins can approve, pay or void rider pay.': 'Seuls les administrateurs financiers peuvent approuver, payer ou annuler la rémunération des livreurs.',
+  'Only finance admins can change the rider incentive rates of a warehouse.': 'Seuls les administrateurs financiers peuvent modifier les tarifs de prime des livreurs d’un entrepôt.',
+  'Choose a valid pay period.': 'Choisissez une période de paie valide.',
+  'Choose at least one line.': 'Choisissez au moins une ligne.',
+  'Choose the lines or a period.': 'Choisissez les lignes ou une période.',
+  'There are no pending lines to approve.': 'Il n’y a aucune ligne en attente à approuver.',
+  'Only approved lines can be marked paid. Approve them first.': 'Seules les lignes approuvées peuvent être marquées payées. Approuvez-les d’abord.',
+  'Those lines cannot be voided.': 'Ces lignes ne peuvent pas être annulées.',
 };

@@ -4,15 +4,18 @@ import 'package:intl/intl.dart';
 import '../l10n/notification_text.dart' show translateReason;
 import '../l10n/strings.dart';
 import '../l10n/trace_strings.dart';
+import '../services/earnings_store.dart';
 import '../services/rider_store.dart';
 import '../services/trace_models.dart';
 import '../services/trace_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import 'earnings_card.dart';
 
 /// The rider's work (tasks done today, this week, all time; completed, in progress, failed, success rate, completed by type)
 /// all computed by the server, and their history: each pick-up, hand-over and failed attempt with its time and parcels
-/// (`rider:history`). Riders are salaried: there is no pay on this screen.
+/// (`rider:history`). The salary is not here; the per-parcel incentive is the Earnings card (`rider:earnings`), shown only while the
+/// platform pays it (`riderIncentivesEnabled`, live).
 class WorkScreen extends StatefulWidget {
   const WorkScreen({super.key});
 
@@ -26,16 +29,17 @@ class _WorkScreenState extends State<WorkScreen> {
     super.initState();
     // The history is read when the screen opens (and again on pull-to-refresh); an earlier read stays on screen meanwhile.
     if (!TraceStore.instance.loaded) unawaited(TraceStore.instance.load());
+    if (RiderStore.instance.incentivesEnabled) unawaited(EarningsStore.instance.load());
   }
 
-  Future<void> _refresh() => Future.wait([RiderStore.instance.refresh(), TraceStore.instance.load()]);
+  Future<void> _refresh() => Future.wait([RiderStore.instance.refresh(), TraceStore.instance.load(), if (RiderStore.instance.incentivesEnabled) EarningsStore.instance.load()]);
 
   @override
   Widget build(BuildContext context) {
     final store = RiderStore.instance;
     final top = MediaQuery.of(context).padding.top;
     return ListenableBuilder(
-      listenable: Listenable.merge([store, TraceStore.instance]),
+      listenable: Listenable.merge([store, TraceStore.instance, EarningsStore.instance]),
       builder: (context, _) {
         final s = Strings.of(context);
         final e = store.stats;
@@ -87,6 +91,10 @@ class _WorkScreenState extends State<WorkScreen> {
                         ),
                     ]),
                   ),
+                  const SizedBox(height: 12),
+                ],
+                if (store.incentivesEnabled) ...[
+                  EarningsCard(s: s),
                   const SizedBox(height: 12),
                 ],
                 _HistoryCard(s: s),

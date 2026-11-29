@@ -28,6 +28,11 @@ const TITLE_TEMPLATES: Record<string, string[]> = {
  * instances and their French. Bodies that are only data (references, names, free text) need no entry.
  */
 const BODY_CASES: Record<string, [sample: string, french: string][]> = {
+  // Rider incentives (R6 / T2)
+  '${} for {} parcel{} was paid. Reference {}.': [
+    ['$12.50 for 3 parcels was paid. Reference MP-123.', 'Versement de 12,50\u00A0$ pour 3 colis. Référence MP-123.'],
+    ['$0.25 for 1 parcel was paid. Reference CASH 7.', 'Versement de 0,25\u00A0$ pour 1 colis. Référence CASH 7.'],
+  ],
   // Rider vehicle and compliance documents
   'Your {} was approved.': [
     ['Your driver licence was approved.', 'Votre document « permis de conduire » a été approuvé.'],

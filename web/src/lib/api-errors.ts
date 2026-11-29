@@ -452,6 +452,23 @@ const EXACT: Record<string, string> = {
   "This file was already sent. Upload a new one.": "Ce fichier a déjà été envoyé. Téléversez-en un nouveau.",
   "You have reached the limit of documents. Ask your warehouse to review the ones you sent.": "Vous avez atteint la limite de documents. Demandez à votre entrepôt de traiter ceux déjà envoyés.",
 
+  // ── rider incentives (docs/contracts/rider-incentives.md) ──
+  "Only finance admins and warehouse managers can see rider pay.": "Seuls les administrateurs financiers et les responsables d'entrepôt peuvent voir la rémunération des livreurs.",
+  "Only finance admins can approve, pay or void rider pay.": "Seuls les administrateurs financiers peuvent approuver, payer ou annuler la rémunération des livreurs.",
+  "Only finance admins can change the rider incentive rates of a warehouse.": "Seuls les administrateurs financiers peuvent modifier les tarifs de prime des livreurs d'un entrepôt.",
+  "Choose a valid pay period.": "Choisissez une période de paie valide.",
+  "Choose at least one line.": "Choisissez au moins une ligne.",
+  "Choose the lines or a period.": "Choisissez les lignes ou une période.",
+  "There are no pending lines to approve.": "Il n'y a aucune ligne en attente à approuver.",
+  "Only approved lines can be marked paid. Approve them first.": "Seules les lignes approuvées peuvent être marquées payées. Approuvez-les d'abord.",
+  "Those lines cannot be voided.": "Ces lignes ne peuvent pas être annulées.",
+  "Pickup rate must be a number between 0 and 100.": "Le tarif de collecte doit être un nombre entre 0 et 100.",
+  "Delivery rate must be a number between 0 and 100.": "Le tarif de livraison doit être un nombre entre 0 et 100.",
+  "Pickup rate must have at most two decimals.": "Le tarif de collecte : deux décimales au maximum.",
+  "Delivery rate must have at most two decimals.": "Le tarif de livraison : deux décimales au maximum.",
+  "Rider incentives switch must be one of: true, false.": "L'option de prime des livreurs doit être « vrai » ou « faux ».",
+  "Pay period must be one of: weekly.": "La période de paie doit être : hebdomadaire.",
+
   // ── misc existing ──
   "Not enough stock": "Stock insuffisant",
   "Order not found": "Commande introuvable",
@@ -514,6 +531,7 @@ function accountBlockedFr(reasons: string): string | null {
 }
 
 const PATTERNS: Rule[] = [
+  [/^Choose at most (\d+) lines at a time\.$/, (m) => `Choisissez ${m[1]} lignes au maximum à la fois.`],
   // ── rider vehicle and compliance documents ──
   [/^(Insurance valid until|Last service|Next service|Expiry date) must be a date written YYYY-MM-DD\.$/, (m) => `${{ "Insurance valid until": "La fin de l'assurance", "Last service": "Le dernier entretien", "Next service": "Le prochain entretien", "Expiry date": "La date d'expiration" }[m[1]]} : une date au format AAAA-MM-JJ.`],
   [/^(Type|Fuel|Document type) must be one of: .+\.$/, (m) => `${{ Type: "Le type de véhicule", Fuel: "Le carburant", "Document type": "Le type de document" }[m[1]]} n'est pas valide.`],

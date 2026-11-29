@@ -15,6 +15,9 @@ import { freshPosition } from './position';
 export { TRACE_EVENT_TYPES };
 export type { TraceEventType };
 
+/** A function the ledger calls with each row after it is written (see {@link TraceService.onRecorded}). */
+export type TraceListener = (row: DeliveryTaskEvent) => Promise<void> | void;
+
 /** Who did it. `system` = a job or the auto-assignment (no signed-in person). */
 export interface TraceActor {
   id?: string | null;
@@ -145,6 +148,8 @@ export function decodeCursor(raw: unknown): { at: Date; id: string } | null {
 @Injectable()
 export class TraceService {
   private readonly logger = new Logger(TraceService.name);
+  /** Who wants to hear about every row after it is written (the per-parcel incentives credit from them). */
+  private readonly listeners: TraceListener[] = [];
 
   constructor(
     @InjectRepository(DeliveryTaskEvent) private readonly events: Repository<DeliveryTaskEvent>,
@@ -189,10 +194,30 @@ export class TraceService {
         meta: Object.keys(meta).length ? json(meta) : null,
         at,
       });
-      return await this.events.save(row);
+      const saved = await this.events.save(row);
+      await this.announce(saved);
+      return saved;
     } catch (e) {
       this.logger.warn(`trace ${input.type} of ${input.task?.id} not written: ${(e as Error).message}`);
       return null;
+    }
+  }
+
+  /**
+   * Listen to the ledger: `listener` is called with every row once it is written (the one hook the per-parcel incentives use, so no
+   * call site has to know about them). A listener that throws is logged and ignored: it can never hold up a transition.
+   */
+  onRecorded(listener: TraceListener): void {
+    this.listeners.push(listener);
+  }
+
+  private async announce(row: DeliveryTaskEvent): Promise<void> {
+    for (const l of this.listeners) {
+      try {
+        await l(row);
+      } catch (e) {
+        this.logger.warn(`trace listener failed on ${row.type} of ${row.taskId}: ${(e as Error).message}`);
+      }
     }
   }
 

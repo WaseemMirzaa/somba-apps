@@ -16,6 +16,7 @@ import { OpsModule } from '../ops/ops.module';
 import { WarehouseModule } from '../warehouse/warehouse.module';
 import { LogisticsModule } from '../logistics/logistics.module';
 import { FlowsModule } from '../flows/flows.module';
+import { IncentivesModule } from '../incentives/incentives.module';
 import { RealtimeGateway } from './realtime.gateway';
 import { WsThrottleInterceptor } from './ws-throttle.interceptor';
 
@@ -38,6 +39,7 @@ import { WsThrottleInterceptor } from './ws-throttle.interceptor';
     WarehouseModule,
     LogisticsModule,
     FlowsModule,
+    IncentivesModule,
   ],
   providers: [RealtimeGateway, WsThrottleInterceptor],
 })

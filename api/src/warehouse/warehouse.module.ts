@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   AuditLog,
   DeliveryTask,
+  DeliveryTaskEvent,
   Hub,
   Order,
   Product,
@@ -24,6 +25,7 @@ import { ProductsModule } from '../products/products.module';
       Hub,
       WarehouseBatch,
       DeliveryTask,
+      DeliveryTaskEvent,
       Product,
       Order,
       WarehouseException,

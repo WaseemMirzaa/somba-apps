@@ -11,6 +11,7 @@ import { emailProviderConfigured, smsProviderConfigured } from '../messaging/mes
 import { translationMode } from '../translation/translation-mode';
 import { FRAUD_SETTING_KEYS, FRAUD_THRESHOLDS } from '../ops/fraud-rules.config';
 import { AFTER_SALE_SETTING_KEYS } from '../sellers/after-sale-access';
+import { INCENTIVE_PERIODS, rateUsd } from '../incentives/incentive-rules';
 
 /**
  * VAT and the delivery-fee payer (public: the apps and the shop compute the cart estimate from them; the order stays authoritative).
@@ -29,8 +30,17 @@ export const VAT_SETTING_DEFAULTS: Record<(typeof VAT_SETTING_KEYS)[number], str
  */
 export const WALLET_SETTING_KEY = 'walletEnabled';
 
+/**
+ * The rider incentive switch (public: the rider app shows its Earnings card only while it is on) and its private numbers.
+ * `riderIncentivesEnabled` 'false' (the default) = nothing is credited; the two rates are USD per parcel picked up / handed over
+ * and `riderIncentivePeriod` the pay period ('weekly': Monday 00:00 of the warehouse). Only the switch is sent to apps; the rates
+ * and the period go to staff views (finance reads them) and the riders see their own amounts from `rider:earnings`.
+ */
+export const RIDER_INCENTIVE_SWITCH = 'riderIncentivesEnabled';
+export const RIDER_INCENTIVE_PRIVATE = ['riderRatePickupUsd', 'riderRateDeliveryUsd', 'riderIncentivePeriod'] as const;
+
 /** Settings every client may read (they drive pricing/checkout display). Everything else is admin-only. */
-export const PUBLIC_SETTINGS = ['returnWindowDays', 'sellerResponseHours', 'fxRate', 'deliveryZones', 'requirePinnedAddress', 'requireSellerPickupPin', 'requireDeliveryCode', 'requireParcelScan', 'requireVerifiedForCheckout', 'allowInterCityDelivery', 'interCityTransferDays', 'localDeliveryDays', 'splitDeliveryAfterHours', 'expressDeliveryEnabled', 'expressDeliveryDays', 'expressMaxKm', WALLET_SETTING_KEY, ...VAT_SETTING_KEYS] as const;
+export const PUBLIC_SETTINGS = ['returnWindowDays', 'sellerResponseHours', 'fxRate', 'deliveryZones', 'requirePinnedAddress', 'requireSellerPickupPin', 'requireDeliveryCode', 'requireParcelScan', 'requireVerifiedForCheckout', 'allowInterCityDelivery', 'interCityTransferDays', 'localDeliveryDays', 'splitDeliveryAfterHours', 'expressDeliveryEnabled', 'expressDeliveryDays', 'expressMaxKm', WALLET_SETTING_KEY, RIDER_INCENTIVE_SWITCH, ...VAT_SETTING_KEYS] as const;
 /**
  * The delivery price numbers (base, per km, cap, warehouse transfer, express). Staff-only: a customer sees one "Platform
  * commission" line per order, never how it is built, so the numbers it is built from are not sent to customers, guests,
@@ -45,7 +55,7 @@ export const CONTACT_SETTINGS = ['supportPhone', 'supportEmail', 'supportWhatsap
 const isContactKey = (k: string) => (CONTACT_SETTINGS as readonly string[]).includes(k);
 // `deliveryZones` stays readable for old clients but is never written or used: zones are gone (nearest-warehouse routing).
 /** The only keys that can be written, each with its own validation. */
-const WRITABLE = ['returnWindowDays', 'sellerResponseHours', 'fxRate', 'commissionPct', 'deliveryBaseUsd', 'deliveryPerKmUsd', 'deliveryMaxUsd', 'deliveryTransferUsd', 'requirePinnedAddress', 'requireSellerPickupPin', 'productModeration', 'minPayoutUsd', 'payoutClearanceHours', 'hubAddress', 'requireDeliveryCode', 'requireParcelScan', 'requireVerifiedForCheckout', 'sellerPlans', 'seller2faRequired', 'requireStaffTwoFactor', 'allowInterCityDelivery', 'interCityTransferDays', 'localDeliveryDays', 'splitDeliveryAfterHours', 'expressDeliveryEnabled', 'expressDeliveryDays', 'expressBaseUsd', 'expressPerKmUsd', 'expressMaxUsd', 'expressMaxKm', WALLET_SETTING_KEY, ...VAT_SETTING_KEYS, ...AFTER_SALE_SETTING_KEYS, ...FRAUD_SETTING_KEYS] as const;
+const WRITABLE = ['returnWindowDays', 'sellerResponseHours', 'fxRate', 'commissionPct', 'deliveryBaseUsd', 'deliveryPerKmUsd', 'deliveryMaxUsd', 'deliveryTransferUsd', 'requirePinnedAddress', 'requireSellerPickupPin', 'productModeration', 'minPayoutUsd', 'payoutClearanceHours', 'hubAddress', 'requireDeliveryCode', 'requireParcelScan', 'requireVerifiedForCheckout', 'sellerPlans', 'seller2faRequired', 'requireStaffTwoFactor', 'allowInterCityDelivery', 'interCityTransferDays', 'localDeliveryDays', 'splitDeliveryAfterHours', 'expressDeliveryEnabled', 'expressDeliveryDays', 'expressBaseUsd', 'expressPerKmUsd', 'expressMaxUsd', 'expressMaxKm', WALLET_SETTING_KEY, RIDER_INCENTIVE_SWITCH, ...RIDER_INCENTIVE_PRIVATE, ...VAT_SETTING_KEYS, ...AFTER_SALE_SETTING_KEYS, ...FRAUD_SETTING_KEYS] as const;
 
 /**
  * Key/value platform config: FX rate, delivery fee numbers,
@@ -78,7 +88,7 @@ export class SettingsService {
   /** The public settings plus the delivery price numbers: what warehouse staff and the admin roles without full config read. */
   async staffView(): Promise<Record<string, string>> {
     const all = await this.all();
-    return { ...(await this.clientView()), ...Object.fromEntries(Object.entries(all).filter(([k]) => (FEE_SETTINGS as readonly string[]).includes(k))) };
+    return { ...(await this.clientView()), ...Object.fromEntries(Object.entries(all).filter(([k]) => (FEE_SETTINGS as readonly string[]).includes(k) || (RIDER_INCENTIVE_PRIVATE as readonly string[]).includes(k))) };
   }
 
   /**
@@ -91,6 +101,7 @@ export class SettingsService {
       // The money settings always carry a value (a server that never stored them behaves as these say), so no client has to guess.
       ...VAT_SETTING_DEFAULTS,
       [WALLET_SETTING_KEY]: 'true',
+      [RIDER_INCENTIVE_SWITCH]: 'false',
       ...(await this.publicView()),
       cardPayments: cardPaymentsMode(),
       // What this server can actually do, from its environment (never stored): the apps use them to say "not available"
@@ -113,6 +124,14 @@ export class SettingsService {
         return oneOf(String(value), ['true', 'false'] as const, key === 'vatEnabled' ? 'VAT switch' : 'Show platform fee switch');
       case 'walletEnabled':
         return oneOf(String(value), ['true', 'false'] as const, 'Wallet switch');
+      case 'riderIncentivesEnabled':
+        return oneOf(String(value), ['true', 'false'] as const, 'Rider incentives switch');
+      case 'riderRatePickupUsd':
+        return String(rateUsd(value, 'Pickup rate'));
+      case 'riderRateDeliveryUsd':
+        return String(rateUsd(value, 'Delivery rate'));
+      case 'riderIncentivePeriod':
+        return oneOf(String(value), INCENTIVE_PERIODS, 'Pay period');
       case 'vatPct':
         return String(num(value, 'VAT', { min: 0, max: 50 }));
       case 'deliveryFeePaidBy':
