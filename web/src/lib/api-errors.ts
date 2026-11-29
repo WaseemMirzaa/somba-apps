@@ -115,6 +115,13 @@ const EXACT: Record<string, string> = {
   // ── rider lookups ──
   "This rider belongs to another warehouse.": "Ce livreur appartient à un autre entrepôt.",
   "Rider not found.": "Livreur introuvable.",
+  "Choose a period.": "Choisissez une période.",
+  "Moved to another run": "Déplacé vers une autre tournée",
+  "Removed from run": "Retiré de la tournée",
+  "Returned to seller": "Renvoyé au vendeur",
+  "Seller cancelled": "Annulé par le vendeur",
+  "Choose a task, an order or a rider.": "Choisissez une tâche, une commande ou un livreur.",
+  "Only supervisors and managers can see a rider's history.": "Seuls les superviseurs et les responsables peuvent voir l’historique d’un livreur.",
 
   // ── logistics ──
   "Your warehouse assigns your tasks. You cannot accept a task yourself.": "Votre entrepôt vous assigne vos tâches. Vous ne pouvez pas en accepter une vous-même.",

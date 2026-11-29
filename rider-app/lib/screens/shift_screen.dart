@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../l10n/shift_strings.dart';
 import '../l10n/strings.dart';
+import 'location_access_screen.dart';
+import '../services/rider_store.dart';
 import '../services/shift_models.dart';
 import '../services/shift_store.dart';
 import '../theme/app_theme.dart';
@@ -68,6 +70,16 @@ class _ShiftScreenState extends State<ShiftScreen> {
     }
   }
 
+  /// Clocking in: the position is shared while on shift, so the rider is told why (once, before the phone's own prompt) when the
+  /// phone can still ask. Then the reports start.
+  Future<void> _clockIn() async {
+    await _run(_store.clockIn, Strings.current.shiftDoneStart);
+    if (!mounted || _store.summary?.status != ShiftStatus.on) return;
+    final rider = RiderStore.instance;
+    await explainBackgroundLocation(context, rider.location, onlyWhenAskable: true);
+    rider.syncBeacon();
+  }
+
   Future<void> _confirmEnd() async {
     final s = Strings.of(context);
     final yes = await showDialog<bool>(
@@ -114,7 +126,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                 _Actions(
                   sum: sum,
                   busy: _store.busy,
-                  onStart: () => _run(_store.clockIn, s.shiftDoneStart),
+                  onStart: _clockIn,
                   onEnd: _confirmEnd,
                   onToggleBreak: () => sum.status == ShiftStatus.onBreak ? _run(_store.endBreak, s.shiftDoneBreakEnd) : _run(_store.startBreak, s.shiftDoneBreakStart),
                 ),

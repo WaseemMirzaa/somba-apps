@@ -17,6 +17,7 @@ import { ErrorNote, Modal } from "@/components/admin/modal";
 import { RefundDialog } from "@/components/admin/refund-dialog";
 import { OrderRouting } from "@/components/admin/order-routing";
 import { OrderParcels } from "@/components/parcel/order-parcels";
+import { TraceTimeline } from "@/components/warehouse/trace-timeline";
 import { useRealtime } from "@/context/realtime-context";
 import { useToast } from "@/context/toast-context";
 import { socketClient } from "@/lib/realtime/socket-client";
@@ -470,6 +471,8 @@ export default function AdminOrderDetailPage() {
             ))}
           </div>
         </DetailGridSection>
+
+        <TraceTimeline orderId={live.id} />
 
         <DetailGridSection title={fr ? "Chronologie d'activité" : "Activity Timeline"} span={3}>
           <ActivityTimeline events={timeline} />

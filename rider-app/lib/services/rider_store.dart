@@ -7,10 +7,13 @@ import 'compliance_store.dart';
 import 'location_reporter.dart';
 import 'models.dart';
 import 'notification_sound.dart';
+import 'position_beacon.dart';
+import 'trace_store.dart';
 import 'parcels.dart';
 import 'push_service.dart';
 import 'rider_focus.dart';
 import 'socket_service.dart';
+import 'shift_models.dart' show ShiftStatus;
 import 'shift_store.dart';
 import 'support_store.dart';
 
@@ -30,6 +33,8 @@ class RiderStore extends ChangeNotifier {
   RiderStore._() {
     // Any call the server refuses with `password_change_required` (socket or REST) holds the app at the change screen.
     onPasswordChangeRequired = _holdAtPasswordChange;
+    // Clocking in or out (here or on another phone) starts or stops the position reports.
+    ShiftStore.instance.addListener(_syncBeacon);
   }
   static final RiderStore instance = RiderStore._();
 
@@ -37,6 +42,9 @@ class RiderStore extends ChangeNotifier {
   final _socket = SocketService();
   /// Reports the GPS position while a delivery is `in_transit` (tests swap in a fake).
   LocationReporter location = LocationReporter();
+
+  /// Reports the position of a clocked-in rider while no delivery is on the road (`rider:position`; tests swap in a fake).
+  PositionBeacon beacon = PositionBeacon();
 
   ConnStatus status = ConnStatus.disconnected;
   BackendUser? user;
@@ -173,6 +181,7 @@ class RiderStore extends ChangeNotifier {
     _pushTimer?.cancel();
     _pushTimer = null;
     await location.stop();
+    beacon.stop();
     // Stop pushes to this device before the token disappears.
     if (_socket.isConnected && _deviceToken != null) {
       unawaited(request('devices:unregister', {'token': _deviceToken}).catchError((_) {}));
@@ -192,6 +201,7 @@ class RiderStore extends ChangeNotifier {
     notifications.clear();
     SupportStore.instance.clear();
     ShiftStore.instance.clear();
+    TraceStore.instance.clear();
     ComplianceStore.instance.clear();
     stats = const WorkStatsDto();
     requireDeliveryCode = false;
@@ -572,6 +582,9 @@ class RiderStore extends ChangeNotifier {
       status = ConnStatus.connected;
       notifyListeners();
       _syncLocation();
+      _syncBeacon();
+      // The history follows the queue: a leg that just moved is in it now (only once the Work screen has read it).
+      if (TraceStore.instance.loaded) unawaited(TraceStore.instance.load());
     } catch (e) {
       if (kDebugMode) debugPrint('refresh failed: $e');
     }
@@ -757,12 +770,37 @@ class RiderStore extends ChangeNotifier {
   void retryLocation() {
     if (user == null || location.running) return;
     _syncLocation();
+    _syncBeacon();
+  }
+
+  /// The position of a rider who is clocked in (on shift, not on a break) and has no delivery on the road: reported every 30
+  /// seconds as `rider:position`, so the warehouse knows where they are between tasks. While a delivery is in transit the task's
+  /// own GPS stream already carries the position, so this stays off. Needs the location permission the rider already gave.
+  void _syncBeacon() {
+    final shift = ShiftStore.instance.summary?.status;
+    final wanted = user != null && status == ConnStatus.connected && shift == ShiftStatus.on && !location.running && !myTasks.any((t) => t.status == 'in_transit');
+    if (!wanted) {
+      beacon.stop();
+      return;
+    }
+    beacon.start(access: location.checkAccess, send: sendPosition);
+  }
+
+  /// Start or stop the position reports to match the shift and the road (after clocking in, once the permission is in place).
+  void syncBeacon() => _syncBeacon();
+
+  Future<void> sendPosition(double lat, double lng) async {
+    await request('rider:position', {'lat': lat, 'lng': lng});
   }
 
   void _syncLocation() {
     final onRoad = myTasks.where((t) => t.status == 'in_transit').toList();
     if (onRoad.isEmpty) {
-      if (location.running) unawaited(location.stop());
+      if (location.running) {
+        unawaited(location.stop().then((_) => _syncBeacon()));
+      } else {
+        _syncBeacon();
+      }
       return;
     }
     final t = onRoad.first;
@@ -772,7 +810,9 @@ class RiderStore extends ChangeNotifier {
     unawaited(location.start(t.id, (lat, lng) => sendLocation(t.id, lat, lng), notice: notice).then((a) {
       lastLocationAccess = a;
       notifyListeners();
+      _syncBeacon();
     }));
+    _syncBeacon();
   }
 
   // ---- push notifications (FCM) ----

@@ -6,6 +6,7 @@ import { ContentModule } from '../content/content.module';
 import { GeoModule } from '../geo/geo.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ProductsModule } from '../products/products.module';
+import { TraceModule } from '../trace/trace.module';
 import { AgedParcelsService } from './aged-parcels.service';
 import { HubOpsSettingsService } from './hub-ops-settings.service';
 import { HubsService } from './hubs.service';
@@ -33,6 +34,7 @@ import { WarehouseOpsJob } from './warehouse-ops.job';
     ProductsModule,
     AddressesModule,
     GeoModule,
+    TraceModule,
   ],
   providers: [RoutingService, LanesService, HubsService, HubOpsSettingsService, LogisticsService, ParcelsService, RunsService, StaffTierService, AgedParcelsService, OpsAnalyticsService, WarehouseOpsJob, LogisticsGateway, TransfersGateway, WarehouseOpsGateway],
   exports: [RoutingService, LanesService, HubsService, HubOpsSettingsService, LogisticsService, ParcelsService, RunsService, StaffTierService],

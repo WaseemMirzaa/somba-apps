@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/notification_text.dart' show translateReason;
 import '../l10n/parcel_strings.dart';
 import '../l10n/strings.dart';
@@ -131,24 +130,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
     }
   }
 
-  static const _rationaleSeenKey = 'somba.rider.bgLocationExplained';
-
-  /// Before the first ride: a full screen that says why the position is shared (also with the screen off), then the phone's
-  /// own prompt. When the rider already allowed location, nothing is shown. A rider who answers "Not now" is not asked by the
-  /// phone again on this ride: the card says location is off and offers "Open settings". Shown once per install.
-  Future<void> _explainBackgroundLocation() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_rationaleSeenKey) == true || !mounted) return;
-      final access = await store.location.checkAccess();
-      if (access == LocationAccess.granted || !mounted) return;
-      final allowed = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(fullscreenDialog: true, builder: (_) => LocationAccessScreen(reporter: store.location, initial: access)),
-      );
-      store.location.promptsAllowed = allowed != false;
-      await prefs.setBool(_rationaleSeenKey, true);
-    } catch (_) {/* storage unavailable: skip the explanation */}
-  }
+  /// Before the first ride: the explanation screen, then the phone's own prompt (see [explainBackgroundLocation]).
+  Future<void> _explainBackgroundLocation() => explainBackgroundLocation(context, store.location);
 
   Future<bool> _confirm(String title, String body, {String? yes}) async {
     final s = Strings.of(context);

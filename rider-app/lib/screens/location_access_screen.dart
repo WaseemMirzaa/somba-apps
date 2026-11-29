@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/strings.dart';
 import '../services/location_reporter.dart';
 import '../theme/app_theme.dart';
@@ -155,4 +156,27 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> with Widget
           Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
         ]),
       );
+}
+
+/// The key that remembers the explanation was shown (once per install).
+const kLocationRationaleSeenKey = 'somba.rider.bgLocationExplained';
+
+/// The one location-permission flow of the app: a full screen that says why the position is shared (also with the screen off), then
+/// the phone's own prompt. Nothing is shown when the rider already allowed location or was already explained to. A rider who answers
+/// "Not now" is not asked by the phone again (`promptsAllowed`): the delivery card then says location is off and offers "Open settings".
+/// [onlyWhenAskable]: show it only while the phone can still ask (clocking in does not nag a rider whose GPS is switched off or who
+/// refused for good: the phone settings are the way back, and the delivery card offers them).
+Future<void> explainBackgroundLocation(BuildContext context, LocationReporter reporter, {bool onlyWhenAskable = false}) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(kLocationRationaleSeenKey) == true || !context.mounted) return;
+    final access = await reporter.checkAccess();
+    if (access == LocationAccess.granted || !context.mounted) return;
+    if (onlyWhenAskable && access != LocationAccess.denied) return;
+    final allowed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => LocationAccessScreen(reporter: reporter, initial: access)),
+    );
+    reporter.promptsAllowed = allowed != false;
+    await prefs.setBool(kLocationRationaleSeenKey, true);
+  } catch (_) {/* storage unavailable: skip the explanation */}
 }

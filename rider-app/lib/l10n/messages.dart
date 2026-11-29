@@ -2,12 +2,14 @@
 // ignore_for_file: prefer_single_quote_strings
 
 import 'shift_messages.dart';
+import 'trace_messages.dart' show kTraceMessages;
 import 'compliance_messages.dart' show kComplianceMessages;
 import 'parcel_messages.dart' show kParcelMessages;
 
 /// key -> (English, French). Placeholders are written {name}.
 const Map<String, (String, String)> kMessages = {
   ...kShiftMessages,
+  ...kTraceMessages,
   ...kComplianceMessages,
   ...kParcelMessages,
   'app_title': ('KOMORIKO Rider', 'KOMORIKO Livreur'), // the name in the task switcher

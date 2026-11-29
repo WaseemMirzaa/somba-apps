@@ -12,6 +12,8 @@ import { Actor, LogisticsService } from '../logistics/logistics.service';
 import { RunsService } from '../logistics/runs.service';
 import { ParcelsService } from '../logistics/parcels.service';
 import { DESK_ROLES, tierAllows } from '../logistics/tiers';
+import { PositionService } from '../trace/position.service';
+import { TraceService } from '../trace/trace.service';
 import { ALERT_FROM, CODE_MESSAGES, CodeLock, isCodeLocked, lockAfter, lockedMessage, sameCode, triesLeft } from './delivery-code-lock';
 
 /** Called when a rider reports a failed attempt (OrdersService re-opens the leg or cancels the order). */
@@ -38,6 +40,8 @@ export class DeliveryService {
     private readonly logistics: LogisticsService,
     private readonly runs?: RunsService,
     @Optional() private readonly parcels?: ParcelsService,
+    @Optional() private readonly trace?: TraceService,
+    @Optional() private readonly positions?: PositionService,
   ) {}
 
   /** Open tasks nobody has been given yet, for a warehouse (staff). */
@@ -129,6 +133,8 @@ export class DeliveryService {
       throw new BadRequestException('This delivery was just updated. Refresh and try again.');
     }
     const saved = (await this.tasks.findOne({ where: { id: taskId } }))!;
+    // The ledger: one row for this move, with the rider's last known position (best effort, never blocks the move).
+    await this.trace?.record({ task: saved, type: status, riderId, actor: { id: riderId, role: 'rider' }, reason: failure });
 
     // A failed attempt is not a dead end: the leg is re-opened for another attempt (or the order is cancelled and
     // refunded once the limit is reached).
@@ -262,6 +268,8 @@ export class DeliveryService {
     task.lat = lat;
     task.lng = lng;
     await this.tasks.save(task);
+    // The rider's own last position moves with it (throttled; the open task is proof enough that the rider is working).
+    await this.positions?.record(riderId, lat, lng, { needShift: false });
 
     const payload = { taskId, orderId: task.orderId, kind: task.kind, lat, lng };
     // Only the customer waiting for their own parcel watches the rider on a map.

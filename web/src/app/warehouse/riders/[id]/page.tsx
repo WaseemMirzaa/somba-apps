@@ -15,6 +15,7 @@ import { useOpsBase, useOpsPath } from "@/lib/ops-path";
 import { useLocale } from "@/context/locale-context";
 import { RiderAttendanceCard } from "@/components/warehouse/rider-attendance-card";
 import { RiderComplianceSection } from "@/components/warehouse/rider-compliance";
+import { RiderTraceCard } from "@/components/warehouse/rider-trace-card";
 
 export default function WarehouseRiderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -99,6 +100,8 @@ export default function WarehouseRiderDetailPage() {
         </DetailGridSection>
 
         <RiderComplianceSection riderId={rider.id} />
+
+        <RiderTraceCard riderId={rider.id} />
 
         <DetailGridSection title={fr ? "Trajets de ce livreur" : "This rider's legs"} span={3}>
           <DataTable

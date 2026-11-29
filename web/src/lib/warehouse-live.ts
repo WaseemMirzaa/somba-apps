@@ -130,6 +130,10 @@ export interface WarehouseRider {
   phone: string | null;
   hubId?: string | null;
   activeTasks: number;
+  /** The last position the rider shared and when (null = never): "last seen". */
+  lastLat?: number | null;
+  lastLng?: number | null;
+  lastPositionAt?: string | null;
 }
 
 export interface BatchRow {

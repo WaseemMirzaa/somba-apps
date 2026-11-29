@@ -7,6 +7,7 @@ import { ContentModule } from '../content/content.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ProductsModule } from '../products/products.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { TraceModule } from '../trace/trace.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { OrdersService } from './orders.service';
 
@@ -20,6 +21,7 @@ import { OrdersService } from './orders.service';
     PaymentsModule,
     WalletModule,
     ContentModule,
+    TraceModule,
   ],
   providers: [OrdersService],
   exports: [OrdersService],
