@@ -54,7 +54,7 @@ function useTabAlerts(portal: NoticePortal, fr: boolean) {
       }
       if (notificationPermission() !== "granted" || webPushActive()) return;
       try {
-        const alert = new Notification(text.title, { body: text.body, tag: n.id, icon: "/logo.svg" });
+        const alert = new Notification(text.title, { body: text.body, tag: n.id, icon: "/brand/logo-stack.png" });
         alert.onclick = () => {
           window.focus();
           router.push(href);

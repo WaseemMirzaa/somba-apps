@@ -38,10 +38,7 @@ export const metadata: Metadata = {
     description: SITE_META.fr.description,
     type: "website",
   },
-  icons: {
-    icon: "/brand/logo-stack.png",
-    apple: "/brand/logo-stack.png",
-  },
+  // Favicon + touch icon come from the app/icon.png and app/apple-icon.png file conventions.
 };
 
 export default function RootLayout({

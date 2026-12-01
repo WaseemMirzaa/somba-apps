@@ -3,12 +3,16 @@ import { cn } from "@/lib/utils";
 
 export const BRAND_LOGO_ALT = "KOMORIKO";
 
+/** Intrinsic size of /brand/logo-horizontal.png (trimmed, transparent). */
+const HORIZONTAL_W = 900;
+const HORIZONTAL_H = 265;
+
 type BrandMarkProps = {
   /** Adds a white tile behind raster logos on dark backgrounds. */
   tone?: "light" | "dark";
-  /** Stacked hexagon lockup with MARKETPLACE wordmark. */
+  /** Large horizontal lockup (bag mark + Komoriko wordmark), for hero/footer/login blocks. */
   full?: boolean;
-  /** Hexagon mark only — for tight spaces (sidebar, mobile header). */
+  /** Square bag mark only — for tight spaces (sidebar, mobile header). */
   iconOnly?: boolean;
   /** Always show the horizontal bag lockup at a compact height (portal chrome). */
   compact?: boolean;
@@ -21,17 +25,15 @@ function logoSurface(tone: "light" | "dark") {
   return tone === "light" ? "rounded-xl bg-white px-2 py-1 shadow-sm" : "";
 }
 
-function HexagonIcon({ className, surface }: { className?: string; surface?: string }) {
+function MarkIcon({ className, surface }: { className?: string; surface?: string }) {
   return (
     <span className={cn("relative block h-10 w-10 shrink-0 overflow-hidden rounded-lg", surface, className)}>
-      {/* Frame the hexagon S&T mark (crops the "MARKETPLACE" sub-wordmark and
-          surrounding whitespace) with enough margin that the mark never clips. */}
       <Image
         src="/brand/logo-stack.png"
         alt={BRAND_LOGO_ALT}
         fill
         priority
-        className="origin-[50%_16%] scale-[1.5] object-cover"
+        className="object-contain"
         sizes="40px"
       />
     </span>
@@ -41,7 +43,7 @@ function HexagonIcon({ className, surface }: { className?: string; surface?: str
 function HorizontalLockup({
   className,
   surface,
-  heightClass = "h-11",
+  heightClass = "h-12",
 }: {
   className?: string;
   surface?: string;
@@ -52,8 +54,8 @@ function HorizontalLockup({
       <Image
         src="/brand/logo-horizontal.png"
         alt={BRAND_LOGO_ALT}
-        width={180}
-        height={80}
+        width={HORIZONTAL_W}
+        height={HORIZONTAL_H}
         priority
         className={cn("w-auto", heightClass)}
       />
@@ -62,7 +64,7 @@ function HorizontalLockup({
 }
 
 /**
- * KOMORIKO brand lockups — hexagon mark and shopping-bag horizontal lockup.
+ * KOMORIKO brand lockups: square bag mark and the horizontal lockup.
  */
 export function BrandMark({
   tone = "dark",
@@ -76,12 +78,12 @@ export function BrandMark({
 
   if (full) {
     return (
-      <span className={cn("inline-block w-[min(220px,78vw)]", surface, className)}>
+      <span className={cn("inline-block w-[min(240px,78vw)]", surface, className)}>
         <Image
-          src="/brand/logo-stack.png"
+          src="/brand/logo-horizontal.png"
           alt={BRAND_LOGO_ALT}
-          width={220}
-          height={150}
+          width={HORIZONTAL_W}
+          height={HORIZONTAL_H}
           priority
           className="h-auto w-full"
         />
@@ -90,16 +92,16 @@ export function BrandMark({
   }
 
   if (iconOnly) {
-    return <HexagonIcon className={className} surface={surface} />;
+    return <MarkIcon className={className} surface={surface} />;
   }
 
   if (compact) {
-    return <HorizontalLockup className={className} surface={surface} heightClass="h-9" />;
+    return <HorizontalLockup className={className} surface={surface} heightClass="h-10" />;
   }
 
   return (
     <span className={cn("flex items-center", className)}>
-      <HexagonIcon className="sm:hidden" surface={surface} />
+      <MarkIcon className="sm:hidden" surface={surface} />
       <HorizontalLockup className={cn("hidden sm:inline-flex", wordClassName)} surface={surface} />
     </span>
   );
