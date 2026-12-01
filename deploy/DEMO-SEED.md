@@ -391,7 +391,7 @@ Logins are the part before `@demo.komoriko.test`; the passwords are in `/etc/som
 |---|---|
 | `rider.two` | Round (3 deliveries, bag 9/12, nearest first, map), History, **Shift** (on; last 6 working days), **Vehicle** (bicycle), **Documents** (licence pending, insurance rejected with its reason: upload again), **Profile > Payout number** (set, Africell), **Earnings** (with `--with-incentives`: paid by mobile money, pending, the -$1.00 adjustment), Support (a closed ticket). |
 | `rider` | Older-scenario legs, History, Shift **off** (tap Start shift, break, end; history of 6 days), **Vehicle** (motorbike), **Documents** (three approved; the insurance expires in 20 days), **Payout number** empty (add one), **Earnings**: approved lines after a failed payout (with its reason), Support (an open ticket on the failed attempt). |
-| `rider.maluku` | **Transfer run on the road** (TR-b): arrive, scan the boxes at Maluku; the closed run (TR-a, shown for 3 days); the delivery M1 and the return pickup in History; **Vehicle** (insurance expired, service overdue: warnings only); **no documents** (upload one); a shift **closed by the server** after 16 hours. |
+| `rider.maluku` | **Transfer run on the road** (TR-0002): arrive, scan the boxes at Maluku; the closed run (TR-0001, shown for 3 days); the delivery M1 and the return pickup in History; **Vehicle** (insurance expired, service overdue: warnings only); **no documents** (upload one); a shift **closed by the server** after 16 hours. |
 | a new rider made in Admin > Warehouses > Staff | The first sign-in forces a new password. |
 
 The rider web portal has no Earnings, Vehicle or Documents page: those are in the app only.
@@ -400,10 +400,10 @@ The rider web portal has no Earnings, Vehicle or Documents page: those are in th
 
 | Login (tier) | Try |
 |---|---|
-| `warehouse.operator` (operator) | Desk: receive pickups (scan); the **Transfer out** tab: scan out the boxes of TR-c once a driver is set; Custody; Inventory. |
-| `warehouse.supervisor` (supervisor) | **Transfer runs**: TR-c planned (assign a driver, split, dispatch), the **proposal** for M4 (Create run), TR-b on the road, TR-a closed. **Batch builder**: history with one batch of Demo Rider, build another. **Aged parcels**: levels, "alerted at", return to seller. **Riders**: suggestions, **compliance** (approve or reject `rider.two`'s licence), **attendance**. Support (the printer ticket). Returns, exchanges, replacements, exceptions. |
+| `warehouse.operator` (operator) | Desk: receive pickups (scan); the **Transfer out** tab: scan out the boxes of TR-0003 once a driver is set; Custody; Inventory. |
+| `warehouse.supervisor` (supervisor) | **Transfer runs**: TR-0003 planned (assign a driver, split, dispatch), the **proposal** for M4 (Create run), TR-0002 on the road, TR-0001 closed. **Batch builder**: history with one batch of Demo Rider, build another. **Aged parcels**: levels, "alerted at", return to seller. **Riders**: suggestions, **compliance** (approve or reject `rider.two`'s licence), **attendance**. Support (the printer ticket). Returns, exchanges, replacements, exceptions. |
 | `warehouse.manager` (manager) | Everything above, plus Analytics (batches, exceptions), My warehouse, **Rider pay** (read only; the failed payout), Settings. |
-| `warehouse.maluku` (supervisor, demo hub) | **Runs in**: receive TR-b (after `rider.maluku` scanned, or Mark scanned by hand), close it; Desk **Return transfer**: the M1 return waiting to go back; the task page of M1's delivery: **proof photo and signature**; Support (an answered ticket); Settings (nearest rider, rates). |
+| `warehouse.maluku` (supervisor, demo hub) | **Runs in**: receive TR-0002 (after `rider.maluku` scanned, or Mark scanned by hand), close it; Desk **Return transfer**: the M1 return waiting to go back; the task page of M1's delivery: **proof photo and signature**; Support (an answered ticket); Settings (nearest rider, rates). |
 
 ### Seller and admin
 
@@ -438,7 +438,7 @@ The demo is dated relative to the day you add it. Two things age:
 - The new customers' newest delivered order (`customer.vip`, delivered 4 days ago) can be returned for 7 days after delivery; the oldest orders are about 90 days old, so after a few weeks the history is older than a "recent" list expects.
 - The awaiting-payment order of `customer.expat` closes by the platform's timeout (24 hours in manual mode, 15 minutes with the sandbox, `MM_PENDING_TTL_MIN`) and then reads as an expired payment.
 
-- The **shift history** shows 7 days in the rider app and the attendance card; the closed transfer run TR-a leaves the rider app after 3 days.
+- The **shift history** shows 7 days in the rider app and the attendance card; the closed transfer run TR-0001 leaves the rider app after 3 days.
 - **Aged-parcel levels** keep growing with the parcels' age, but nobody is notified after the seed: every level of every open demo parcel was claimed by the seed on purpose (a level not yet due is claimed too), so the server's sweep never escalates a demo parcel to your real admins. A demo order placed later by a tester can still escalate after 72 hours.
 - The **failed payout**, the **adjustment** and the **rider documents** keep the dates they were written with (the insurance of `rider` shows "expiring" for 20 days, then "expired"; the vehicle dates move the same way).
 
