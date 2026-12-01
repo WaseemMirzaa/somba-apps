@@ -137,6 +137,16 @@ export const EXTRA_ADDRESSES = {
     lat: -4.3498,
     lng: 15.3403,
   },
+  /** A second Maluku address (a few hundred metres from the other one): the business buyer's depot out of town, for the orders that go through a transfer run. */
+  kasongoMaluku: {
+    label: 'Depot (Maluku)',
+    line1: '12 Route de Mongata, quartier Kingakati',
+    line2: 'Entrepôt Kasongo, portail bleu',
+    commune: 'Maluku',
+    code: 'CD-KN-MLK',
+    lat: -4.4651,
+    lng: 16.0831,
+  },
 } as const satisfies Record<string, DemoAddress>;
 
 export type ExtraAddressKey = keyof typeof EXTRA_ADDRESSES;
@@ -146,7 +156,7 @@ export const EXTRA_BOOK: Record<string, ExtraAddressKey[]> = {
   'customer.vip': ['vipHome', 'vipOffice', 'vipMama'],
   'customer.regular.fr': ['joelHome', 'joelShop'],
   'customer.regular.en': ['priscillaHome', 'priscillaWork'],
-  'customer.business': ['kasongoDepot', 'kasongoHome'],
+  'customer.business': ['kasongoDepot', 'kasongoHome', 'kasongoMaluku'],
   'customer.cancelled': ['fabriceHome'],
   'customer.expat': ['sarahHome'],
   'customer.newfr': ['aimeeHome'],

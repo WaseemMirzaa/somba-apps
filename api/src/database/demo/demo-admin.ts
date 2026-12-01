@@ -19,6 +19,7 @@ import { WarehouseStockService } from '../../inventory/warehouse-stock.service';
 import { InventoryService } from '../../inventory/inventory.service';
 import type { Actor } from '../../logistics/logistics.service';
 import { log } from './demo-common';
+import { seedWarehouseOps } from './demo-warehouse-ops';
 import type { DemoCtx } from './demo-ctx';
 
 const H = 3_600_000;
@@ -35,6 +36,8 @@ export async function seedAdminQueues(ctx: DemoCtx): Promise<void> {
   log(
     '✓ admin queues: banners, promo codes, flash sales, campaigns, fraud alerts, incidents, warehouse stock',
   );
+  // Batch history, warehouse tickets and the aged-parcel alert rows (last: every leg the seed made has its dates by now).
+  await seedWarehouseOps(ctx);
 }
 
 const user = (ctx: DemoCtx, key: string) => ctx.users.get(key)!;

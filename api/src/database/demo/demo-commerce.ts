@@ -38,6 +38,7 @@ import { afterSaleSpecs, seedStoreSwitches, topUpForAfterSale } from './demo-aft
 import { EXTRA_ADDRESSES, EXTRA_BOOK } from './demo-customers-data';
 import type { DemoAddress } from './demo-customers-data';
 import { customerSpecs, mobileMoneyUsable, seedCustomerExtras } from './demo-customers';
+import { transferSpecs } from './demo-transfer';
 import type { Stage } from './demo-flow';
 
 const H = 3_600_000;
@@ -297,7 +298,7 @@ export async function seedCommerce(ctx: DemoCtx): Promise<void> {
   // ── orders, oldest first so the wallet history reads in order ──────────────────
   const driver = new Driver(ctx);
   await topUpForAfterSale(ctx);
-  const all = [...orderSpecs(), ...orderTypeSpecs(), ...afterSaleSpecs(), ...customerSpecs(), ...roundSpecs()];
+  const all = [...orderSpecs(), ...orderTypeSpecs(), ...afterSaleSpecs(), ...customerSpecs(), ...transferSpecs(), ...roundSpecs()];
   const skippedExpress = all.filter((s) => s.express && !ctx.expressOn);
   const mm = mobileMoneyUsable(ctx);
   // The sandbox provider confirms a charge by itself after a moment; the demo settles its mobile-money orders by hand (an awaiting-payment
