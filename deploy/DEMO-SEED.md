@@ -225,11 +225,11 @@ Eighteen customers (all `@demo.komoriko.test`, one shared password in `/etc/somb
 | `customer.cart@` Amina Diallo | en | New, ready to buy: a cart worth more than $30, items saved for later, a wishlist, an address, a wallet; apply `DEMOWELCOME` or `MAISON5` at checkout |
 | `customer.full@`, `customer.fr@`, `customer.new@`, `customer.unverified@`, `customer.fraud@`, `reviewer.1@` to `reviewer.4@` | | The original customers (see "The scenarios"); they now have an avatar too |
 
-**Orders per status, per customer** (what the check prints; the seed was run with express and the sandbox mobile-money provider on):
+**Orders per status, per customer** (`customer.full` and `customer.business` include the Maluku orders M1-M4 and are current; the **all** row is for a run without the mobile-money orders, so with them it is a few higher; the seed was run with express and the sandbox mobile-money provider on):
 
 | Customer | pending | confirmed | processing | shipped | out for delivery | delivered | cancelled | returned | total |
 |---|---|---|---|---|---|---|---|---|---|
-| `customer.full` | 0 | 2 | 3 | 2 | 1 | 6 | 1 | 1 | 16 |
+| `customer.full` | 0 | 2 | 3 | 3 | 1 | 6 | 1 | 2 | 18 |
 | `customer.fr` | 0 | 1 | 0 | 0 | 1 | 8 | 0 | 0 | 10 |
 | `customer.new` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `customer.unverified` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -241,12 +241,12 @@ Eighteen customers (all `@demo.komoriko.test`, one shared password in `/etc/somb
 | `customer.vip` | 0 | 1 | 1 | 1 | 1 | 10 | 0 | 0 | 14 |
 | `customer.regular.fr` | 0 | 1 | 0 | 1 | 1 | 8 | 0 | 0 | 11 |
 | `customer.regular.en` | 0 | 2 | 1 | 1 | 0 | 8 | 0 | 0 | 12 |
-| `customer.business` | 0 | 2 | 0 | 0 | 1 | 5 | 0 | 0 | 8 |
+| `customer.business` | 0 | 2 | 0 | 2 | 1 | 5 | 0 | 0 | 10 |
 | `customer.cancelled` | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 1 | 5 |
 | `customer.expat` | 1 | 1 | 0 | 0 | 1 | 2 | 2 | 0 | 7 |
 | `customer.newfr` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `customer.cart` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | **1** | **22** | **5** | **5** | **7** | **71** | **7** | **2** | **120** |
+| **all** | **1** | **22** | **5** | **9** | **9** | **71** | **7** | **3** | **127** |
 
 **Where to find each status and screen**
 
