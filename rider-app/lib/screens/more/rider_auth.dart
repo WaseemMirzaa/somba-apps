@@ -35,12 +35,7 @@ class _SplashScreenState extends State<SplashScreen> {
         decoration: const BoxDecoration(gradient: AppColors.brandGradient),
         child: Center(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(
-              height: 92,
-              width: 92,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26), boxShadow: AppShadow.floating),
-              child: const Icon(Icons.two_wheeler_rounded, color: AppColors.primary, size: 52),
-            ),
+            const RiderBrandMark(size: 96, radius: 26),
             const SizedBox(height: 22),
             const Text('KOMORIKO',
                 style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800, fontFamily: 'PlusJakartaSans', letterSpacing: -0.6)),
@@ -115,11 +110,7 @@ class _RiderLoginScreenState extends State<RiderLoginScreen> {
           decoration: const BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.vertical(bottom: Radius.circular(32))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(
-                  height: 56,
-                  width: 56,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                  child: const Icon(Icons.two_wheeler_rounded, color: AppColors.primary, size: 32)),
+              const RiderBrandMark(size: 56, radius: 16),
               const Spacer(),
               LanguageToggle(key: const ValueKey('lang-toggle'), label: s.langSwitchTo, onTap: () => Strings.setLang(s.isFr ? 'en' : 'fr')),
             ]),

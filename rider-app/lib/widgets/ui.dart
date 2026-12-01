@@ -189,3 +189,20 @@ void showSnack(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 }
+
+/// The KOMORIKO rider app icon (white bag on navy) as a rounded in-app mark.
+class RiderBrandMark extends StatelessWidget {
+  final double size;
+  final double radius;
+  const RiderBrandMark({super.key, required this.size, required this.radius});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'KOMORIKO',
+        image: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: Image.asset('assets/brand/logo.png', width: size, height: size, fit: BoxFit.cover, excludeFromSemantics: true),
+        ),
+      );
+}

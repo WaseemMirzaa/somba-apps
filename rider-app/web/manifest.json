@@ -1,11 +1,11 @@
 {
-    "name": "somba_rider",
-    "short_name": "somba_rider",
+    "name": "KOMORIKO Rider",
+    "short_name": "KOMORIKO Rider",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B2F66",
+    "theme_color": "#0B2F66",
+    "description": "KOMORIKO Rider",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

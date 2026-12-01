@@ -702,7 +702,7 @@ export default function HomePage() {
               width={96}
               height={96}
               priority
-              className="h-full w-full scale-[1.3] object-contain"
+              className="h-full w-full object-contain"
             />
           </div>
           <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-balance lg:text-5xl">
