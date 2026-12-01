@@ -10,7 +10,7 @@ What lives where on the droplet:
 |---|---|
 | Code (a git clone, reset to `origin/<BRANCH>` on every deploy) | `/opt/somba` |
 | Generated secrets (JWT, `DATA_ENCRYPTION_KEY`, DB password, `ADMIN_PASSWORD`), root only | `/etc/somba/secrets.env` |
-| Optional API keys that survive deploys (written by `set-secret.sh`), root only | `/etc/somba/api.extra.env` |
+| Optional API keys that survive deploys (written by `set-secret.sh`), root only. Never put `JWT_SECRET`, `JWT_REFRESH_SECRET`, `DATA_ENCRYPTION_KEY`, `DB_PASSWORD` or `ADMIN_PASSWORD` here: the deploy ignores those lines and warns | `/etc/somba/api.extra.env` |
 | Browser (web build) keys, root only | `/etc/somba/web.env` |
 | Demo accounts and passwords, root only | `/etc/somba/demo-credentials.txt` |
 | What the API actually reads (rebuilt from the files above on every deploy) | `/opt/somba/api/.env` |
@@ -206,6 +206,8 @@ More: `mobile/README.md` (CI/CD section), `docs/ANDROID-RELEASE-SIGNING.md`. iPh
 | A web key change has no effect | `NEXT_PUBLIC_*` is baked at build time: run the deploy again (section 1) |
 | `seed-demo.sh` says "not found: deploy first" or the seed command is missing | run section 1 so `/opt/somba/api/dist` is built from a `main` that has the seed |
 | Nothing at `https://komoriko.com` | `sudo -u somba pm2 status`, `nginx -t`, `ufw status`, then the log commands in section 2 |
+| The deploy prints a red "api.extra.env redefines key(s) that secrets.env owns" | `/etc/somba/api.extra.env` holds a second `JWT_SECRET`, `JWT_REFRESH_SECRET`, `DATA_ENCRYPTION_KEY`, `DB_PASSWORD` or `ADMIN_PASSWORD`. The deploy left those lines out of `/opt/somba/api/.env` and the API keeps the `/etc/somba/secrets.env` values, so nothing is lost. Delete the named lines from `/etc/somba/api.extra.env` (do not change `DATA_ENCRYPTION_KEY` once data exists: every encrypted e-mail, phone and address becomes unreadable), then deploy again; the warning disappears |
+| `seed-demo.sh` crashed with `Cannot read properties of null (reading 'trim')` (`UsersService.emailHash`), or `remove` says "Demo data found: 0 demo accounts" while demo orders exist | The seed ran with another `DATA_ENCRYPTION_KEY` than the API (older script plus a second key set in `api.extra.env`). Update to a `main` with this fix (`seed-demo.sh` now loads `/etc/somba/secrets.env` and hands the three keys to the app user), remove the duplicate keys from `api.extra.env` (row above), deploy, then `seed-demo.sh remove` and `seed-demo.sh remove --yes` and seed again. Rows the failed seed wrote with the wrong key cannot be found by the corrected `remove` (it finds the demo through the e-mail hash): if it still says 0 demo accounts while the failed run left rows, they need a one-off cleanup (or a restore of the backup taken before the failed seed, see the header of `deploy/backup.sh`) before you seed again |
 | Seed or remove refuses | read its message: it names the real orders or settings in the way |
 | "Phone code not sent" for a demo customer | SMS needs the Twilio keys and a real number on the account; e-mail needs SMTP (section 6) |
 | Login fails for everyone | run the deploy again (section 1): its `bootstrap:prod` step creates the admin when none exists. To change or replace an admin, see `docs/DEPLOYMENT.md` step 6 (`manage:admin:prod`) |

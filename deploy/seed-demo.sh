@@ -16,6 +16,11 @@
 # Accounts and passwords go to /etc/somba/demo-credentials.txt (root only, mode 600). Never into git or the screen.
 # Optional: DEMO_PASSWORD='12+ characters' (otherwise a random one), SKIP_RELOAD=1 (do not reload the API).
 #
+# Keys: the running API gets JWT_SECRET, JWT_REFRESH_SECRET and DATA_ENCRYPTION_KEY from /etc/somba/secrets.env (droplet-deploy.sh exports them
+# into the shell that starts pm2). This script reads the SAME file and hands the same three values to the app user, so the seed encrypts with the
+# API's key even when /etc/somba/api.extra.env (appended to /opt/somba/api/.env) redefines one of them. A seed that used another key would write
+# e-mails the API cannot read, and `remove` would not find the demo accounts.
+#
 # --with-express (or DEMO_WITH_EXPRESS=1) is one of TWO things that change a setting (the other is --with-incentives): it sets expressDeliveryEnabled (the same-commune express orders of store C).
 # Switch it on only once the current rider app build (it knows the express job) is installed on the riders' phones.
 # --with-incentives (or DEMO_WITH_INCENTIVES=1) is the OTHER setting it can change: it sets riderIncentivesEnabled (and the two per-parcel
@@ -41,12 +46,28 @@ cmd="${1:-seed}"
 [[ $EUID -eq 0 ]] || [[ "${SOMBA_TEST_MODE:-}" == "1" ]] || die "Run as root (sudo -i)."
 [[ -f "$API_ENV" ]] || die "$API_ENV not found: deploy first (deploy/droplet-deploy.sh)."
 
+# The keys the API really runs with: /etc/somba/secrets.env wins over any duplicate in api/.env (a process variable is never overridden by dotenv).
+# Sourced like droplet-deploy.sh does; only the three keys below are handed on to the app user (DB_PASSWORD and ADMIN_PASSWORD stay here).
+SECRETS_FILE="$CONF_DIR/secrets.env"
+if [[ -f "$SECRETS_FILE" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$SECRETS_FILE"
+  set +a
+  [[ -n "${DATA_ENCRYPTION_KEY:-}" && -n "${JWT_SECRET:-}" && -n "${JWT_REFRESH_SECRET:-}" ]] \
+    || die "$SECRETS_FILE must define DATA_ENCRYPTION_KEY, JWT_SECRET and JWT_REFRESH_SECRET (it is what the API runs with)."
+else
+  echo "seed-demo: WARNING $SECRETS_FILE not found: the seed will use the keys in $API_ENV, which may differ from the ones the running API uses." >&2
+fi
+
 # The three values the script needs from the API environment (never sourced whole: it may hold JSON keys).
 envval() { grep -E "^$1=" "$API_ENV" | head -1 | cut -d= -f2- || true; }
 export UPLOAD_DIR="$(envval UPLOAD_DIR)" PRIVATE_UPLOAD_DIR="$(envval PRIVATE_UPLOAD_DIR)" PUBLIC_API_URL="$(envval PUBLIC_API_URL)"
 [[ -n "$PUBLIC_API_URL" && -n "$UPLOAD_DIR" ]] || die "PUBLIC_API_URL and UPLOAD_DIR must be set in $API_ENV."
 
-run_as_app() { if [[ $EUID -eq 0 ]]; then sudo -u "$APP_USER" --preserve-env=UPLOAD_DIR,PRIVATE_UPLOAD_DIR,PUBLIC_API_URL,DEMO_PASSWORD,DEMO_RESET_PASSWORDS,DEMO_WITH_EXPRESS,DEMO_WITH_INCENTIVES,DEMO_WITH_2FA,DEMO_CREDENTIALS_FILE "$@"; else "$@"; fi; }
+PRESERVE_ENV="UPLOAD_DIR,PRIVATE_UPLOAD_DIR,PUBLIC_API_URL,DATA_ENCRYPTION_KEY,JWT_SECRET,JWT_REFRESH_SECRET,DEMO_PASSWORD,DEMO_RESET_PASSWORDS,DEMO_WITH_EXPRESS,DEMO_WITH_INCENTIVES,DEMO_WITH_2FA,DEMO_CREDENTIALS_FILE"
+# SOMBA_TEST_SUDO=1 (with SOMBA_TEST_MODE=1) makes the tests go through a stub `sudo`, to check PRESERVE_ENV. Not for production use.
+run_as_app() { if [[ $EUID -eq 0 || "${SOMBA_TEST_SUDO:-}" == "1" ]]; then sudo -u "$APP_USER" --preserve-env="$PRESERVE_ENV" "$@"; else "$@"; fi; }
 reload_api() { [[ "${SKIP_RELOAD:-}" == "1" ]] && return 0; [[ $EUID -eq 0 ]] && sudo -u "$APP_USER" bash -c 'pm2 reload somba-api --update-env >/dev/null' && echo "API reloaded." || true; }
 
 case "$cmd" in

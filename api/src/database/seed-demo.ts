@@ -51,6 +51,7 @@ import { seedCommerce } from './demo/demo-commerce';
 import { seedEngagement } from './demo/demo-engagement';
 import { seedAdminQueues } from './demo/demo-admin';
 import { seedBilingual } from './demo/demo-bilingual';
+import { IncentivesService } from '../incentives/incentives.service';
 import { seedRiderMilestone } from './demo/demo-rider-milestone';
 import { seedRiderProfile } from './demo/demo-rider-profile';
 import { frOf, variantsFr } from './demo/demo-texts';
@@ -189,6 +190,12 @@ async function run() {
 
 async function main(app: INestApplicationContext) {
   const startedAt = new Date();
+  // The demo walks its orders through the real services, and every trace row they write would reach the incentive hook. While
+  // `riderIncentivesEnabled` is on the hook credits those rows to the rider of that moment, at the moment of the walk; the seed then
+  // moves legs between riders and re-dates the rows. The seed writes the demo's earning lines itself (seedEarnings, after the re-dating),
+  // so the hook of THIS process is muted: the end state is the same whether the setting was on or off before, and a second run adds nothing.
+  // The running API is another process: real riders keep earning while this one runs.
+  app.get(IncentivesService).mute();
   const ds = app.get(DataSource);
   const credFile =
     process.env.DEMO_CREDENTIALS_FILE ?? '/etc/somba/demo-credentials.txt';

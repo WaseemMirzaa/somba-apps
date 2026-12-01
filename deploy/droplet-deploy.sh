@@ -23,6 +23,8 @@
 # Optional integrations (email, SMS, Firebase push): put KEY=VALUE lines in
 # /etc/somba/api.extra.env — they are appended to the API env on every deploy
 # and survive updates.  See docs/DEPLOYMENT.md.
+# A line there that redefines a key owned by /etc/somba/secrets.env (JWT_SECRET, JWT_REFRESH_SECRET, DATA_ENCRYPTION_KEY, DB_PASSWORD,
+# ADMIN_PASSWORD) is NOT copied into api/.env: the deploy warns and says how to fix it (function filter_extra_env).
 # =============================================================================
 set -euo pipefail
 
@@ -38,6 +40,32 @@ DATA_DIR=/var/lib/somba
 CONF_DIR=/etc/somba
 SECRETS="$CONF_DIR/secrets.env"
 EXTRA="$CONF_DIR/api.extra.env"
+
+# >>> extra-env-shadow
+# api.extra.env is appended to api/.env. The running API gets the keys of secrets.env as process variables (exported before pm2 starts) and
+# a process variable always beats api/.env, but anything that reads api/.env alone (the demo seed, scripts, dotenv) lets the LAST duplicate
+# win, which would be the extra file's. So: lines that redefine a key owned by secrets.env are left out of api/.env and reported, by name only.
+#   filter_extra_env SECRETS_FILE EXTRA_FILE   -> kept lines on stdout, the warning on stderr
+filter_extra_env() {
+  local secrets="$1" extra="$2" owned line shadowed=""
+  owned=" $(grep -oE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$secrets" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/=$//' | tr '\n' ' ' || true) "
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)= && "$owned" == *" ${BASH_REMATCH[2]} "* ]]; then
+      case " $shadowed " in *" ${BASH_REMATCH[2]} "*) ;; *) shadowed="$shadowed ${BASH_REMATCH[2]}";; esac
+      continue
+    fi
+    printf '%s\n' "$line"
+  done < "$extra"
+  if [[ -n "$shadowed" ]]; then
+    {
+      printf '\033[1;31m⚠⚠ %s redefines key(s) that %s owns:%s\033[0m\n' "$extra" "$secrets" "$shadowed"
+      printf '   Those lines were NOT copied into the API environment: the API keeps using the values in %s, so sessions and encrypted data stay valid.\n' "$secrets"
+      printf '   FIX: delete those lines from %s (they are ignored on every deploy and would only confuse tools that read api/.env).\n' "$extra"
+      printf '   To really change a key, change it in %s (and re-run this deploy). Do NOT change DATA_ENCRYPTION_KEY once data exists: it makes every encrypted e-mail, phone and address unreadable.\n' "$secrets"
+    } >&2
+  fi
+}
+# <<< extra-env-shadow
 
 is_ip() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 if is_ip "$DOMAIN"; then SSL="${SSL:-0}"; else SSL="${SSL:-1}"; fi
@@ -133,7 +161,7 @@ DB_PASSWORD=$DB_PASSWORD
 DB_DATABASE=somba
 DB_SYNCHRONIZE=false
 EOF
-  cat "$EXTRA"
+  filter_extra_env "$SECRETS" "$EXTRA"
 } > "$APP_DIR/api/.env"
 # Uploads live OUTSIDE the project folder ($DATA_DIR), so a redeploy, a git reset or a manual
 # removal of $APP_DIR can never delete customer photos or KYC documents.

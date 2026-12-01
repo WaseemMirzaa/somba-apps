@@ -178,6 +178,7 @@ export interface RiderEarningsView {
 export class IncentivesService implements OnModuleInit {
   private readonly logger = new Logger(IncentivesService.name);
   private chain: Promise<unknown> = Promise.resolve();
+  private muted = false;
 
   constructor(
     @InjectRepository(RiderEarning) private readonly earnings: Repository<RiderEarning>,
@@ -220,8 +221,19 @@ export class IncentivesService implements OnModuleInit {
 
   // ───────────────────────── crediting (the hook) ─────────────────────────
 
+  /**
+   * Stops THIS instance from crediting or clawing back anything from now on (it only ignores the rows it is handed). For the demo seed,
+   * which drives the demo orders through the real services in its own process and writes the demo's earning lines itself, dated to the
+   * legs, so the result is the same whether `riderIncentivesEnabled` was on before the seed or not. A running API is another
+   * process with its own instance: real riders keep earning while the seed runs.
+   */
+  mute(): void {
+    this.muted = true;
+  }
+
   /** Called with every ledger row once it is written. Never throws. */
   onEvent(row: DeliveryTaskEvent): Promise<void> {
+    if (this.muted) return Promise.resolve();
     const run = this.chain.then(() => this.handle(row)).catch((e: Error) => this.logger.warn(`incentive for ${row.type} ${row.id} not written: ${e.message}`));
     this.chain = run;
     return run;
