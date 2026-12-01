@@ -54,6 +54,9 @@ class RiderStore extends ChangeNotifier {
   /// warehouse staff assign every task.
   final List<DeliveryTaskDto> myTasks = [];
   final List<NotificationDto> notifications = [];
+
+  /// The last notification read failed (the Notifications tab shows a retry when it has no rows).
+  bool notificationsError = false;
   WorkStatsDto stats = const WorkStatsDto();
 
   /// Public setting: when true the customer's 4-digit code is needed to deliver.
@@ -206,6 +209,7 @@ class RiderStore extends ChangeNotifier {
     runs.clear();
     _runsOnRoad.clear();
     notifications.clear();
+    notificationsError = false;
     SupportStore.instance.clear();
     ShiftStore.instance.clear();
     TraceStore.instance.clear();
@@ -869,9 +873,23 @@ class RiderStore extends ChangeNotifier {
       notifications
         ..clear()
         ..addAll(rows);
+      notificationsError = false;
       notifyListeners();
-    } catch (_) {/* the socket's own `notification:new` still delivers it */}
+    } catch (_) {
+      // The socket's own `notification:new` still delivers new ones; the tab offers a retry when it has nothing to show.
+      notificationsError = true;
+      notifyListeners();
+    }
     unawaited(refresh(light: true));
+  }
+
+  /// Mark every notification read (`notifications:markAllRead`), then the local rows. Throws what the server refuses with.
+  Future<void> markAllRead() async {
+    await request('notifications:markAllRead');
+    for (var i = 0; i < notifications.length; i++) {
+      if (!notifications[i].read) notifications[i] = notifications[i].asRead();
+    }
+    notifyListeners();
   }
 
   Future<void> markRead(String id) async {

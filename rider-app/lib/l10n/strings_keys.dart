@@ -12,6 +12,8 @@ extension StringsKeys on Strings {
   String get navDeliveries => t('nav_deliveries');
   String get navWork => t('nav_work');
   String get navProfile => t('nav_profile');
+  String get navNotifications => t('nav_notifications');
+  String navNotificationsBadge(Object? n) => t('nav_notifications_badge', {'n': n});
   String whenToday(Object? time) => t('when_today', {'time': time});
   String get errTimeout => t('err_timeout');
   String get errOffline => t('err_offline');
@@ -146,6 +148,14 @@ extension StringsKeys on Strings {
   String get notifications => t('notifications');
   String notificationsNew(Object? n) => t('notifications_new', {'n': n});
   String get notificationsNone => t('notifications_none');
+  String notificationsUnreadSub(Object? n) => t('notifications_unread_sub', {'n': n});
+  String get notificationsAllRead => t('notifications_all_read');
+  String get notificationsMarkAll => t('notifications_mark_all');
+  String get notificationsMarkedAll => t('notifications_marked_all');
+  String get notificationsToday => t('notifications_today');
+  String get notificationsYesterday => t('notifications_yesterday');
+  String get notificationsEmptyHint => t('notifications_empty_hint');
+  String get notificationsLoadFailed => t('notifications_load_failed');
   String get bgTitle => t('bg_title');
   String get bgText => t('bg_text');
   String get shiftBgTitle => t('shift_bg_title');

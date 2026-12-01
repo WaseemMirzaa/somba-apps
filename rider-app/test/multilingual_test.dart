@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:somba_rider/l10n/notification_text.dart';
 import 'package:somba_rider/l10n/strings.dart';
 import 'package:somba_rider/screens/deliveries_screen.dart';
-import 'package:somba_rider/screens/profile_screen.dart';
+import 'package:somba_rider/screens/notifications_screen.dart';
 import 'package:somba_rider/services/models.dart';
 import 'package:somba_rider/services/push_service.dart';
 import 'package:somba_rider/services/rider_store.dart';
@@ -185,7 +185,7 @@ void main() {
           NotificationDto(id: 'n1', title: 'New order', body: 'raw', titleFr: 'Titre du serveur', bodyFr: 'Corps du serveur', type: 'system', read: true),
           NotificationDto(id: 'n2', title: 'Parcel ready for pickup', body: 'KOM-1 is packed and ready.', type: 'system', read: true),
         ]);
-      await show(tester, 'fr', Scaffold(body: ProfileScreen(locale: const Locale('fr'), onLocaleChanged: (_) {})));
+      await show(tester, 'fr', const Scaffold(body: NotificationsScreen()));
       expect(find.text('Titre du serveur'), findsOneWidget);
       expect(find.text('Corps du serveur'), findsOneWidget);
       expect(find.text('New order'), findsNothing);
@@ -197,7 +197,7 @@ void main() {
       RiderStore.instance.notifications
         ..clear()
         ..add(NotificationDto(id: 'n1', title: 'New order', body: 'raw', titleFr: 'Titre du serveur', bodyFr: 'Corps du serveur', type: 'system', read: true));
-      await show(tester, 'en', Scaffold(body: ProfileScreen(locale: const Locale('en'), onLocaleChanged: (_) {})));
+      await show(tester, 'en', const Scaffold(body: NotificationsScreen()));
       expect(find.text('New order'), findsOneWidget);
       expect(find.text('raw'), findsOneWidget);
       expect(find.text('Titre du serveur'), findsNothing);
