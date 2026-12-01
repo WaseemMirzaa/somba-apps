@@ -1,5 +1,5 @@
 /// Which part of the app a tapped notification opens: the Deliveries tab (Active or Done, with the task to show),
-/// Profile, where the notification list is, or the support screen (a ticket thread when the notice names one).
+/// the Notifications tab, Profile, or the support screen (a ticket thread when the notice names one).
 class RiderFocus {
   const RiderFocus.deliveries(this.deliveriesTab, {this.taskId})
       : tab = deliveriesIndex,
@@ -7,6 +7,14 @@ class RiderFocus {
         supportId = null;
   const RiderFocus.profile()
       : tab = profileIndex,
+        deliveriesTab = null,
+        taskId = null,
+        supportOpen = false,
+        supportId = null;
+
+  /// The Notifications tab (the full list).
+  const RiderFocus.notifications()
+      : tab = notificationsIndex,
         deliveriesTab = null,
         taskId = null,
         supportOpen = false,
@@ -30,7 +38,8 @@ class RiderFocus {
 
   static const deliveriesIndex = 0;
   static const workIndex = 1;
-  static const profileIndex = 2;
+  static const notificationsIndex = 2;
+  static const profileIndex = 3;
 
   /// Deliveries sub-tabs.
   static const active = 0;
@@ -75,6 +84,6 @@ RiderFocus riderFocusFor(String type, {String? entityId}) {
     case 'support':
       return RiderFocus.support(entityId);
     default:
-      return const RiderFocus.profile();
+      return const RiderFocus.notifications(); // the full list is its own tab
   }
 }

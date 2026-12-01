@@ -157,8 +157,11 @@ void main() {
       expect(riderFocusFor('support').supportId, isNull, reason: 'no id: the list');
     });
 
-    test('anything else opens the profile, where the notifications are', () {
-      expect(riderFocusFor('payout'), const RiderFocus.profile());
+    test('anything else opens the Notifications tab, where the full list is', () {
+      expect(riderFocusFor('payout'), const RiderFocus.notifications());
+      expect(riderFocusFor('payout').tab, RiderFocus.notificationsIndex);
+      expect(RiderFocus.notificationsIndex, 2);
+      expect(RiderFocus.profileIndex, 3);
     });
   });
 

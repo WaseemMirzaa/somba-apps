@@ -115,7 +115,7 @@ void main() {
     await show(tester, Scaffold(body: ProfileScreen(locale: loc, onLocaleChanged: (_) {})));
     expect(overflows, isEmpty);
     await show(tester, RiderShell(locale: loc, onLocaleChanged: (_) {}));
-    for (final icon in [Icons.insights_rounded, Icons.person_rounded, Icons.two_wheeler_rounded]) {
+    for (final icon in [Icons.insights_rounded, Icons.notifications_rounded, Icons.person_rounded, Icons.two_wheeler_rounded]) {
       await tester.tap(find.byIcon(icon).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../l10n/notification_text.dart';
 import '../l10n/incentive_strings.dart' show IncentiveStrings;
 import '../l10n/payout_strings.dart';
 import '../services/payout_account_store.dart';
@@ -143,36 +142,6 @@ class ProfileScreen extends StatelessWidget {
                   ]),
                 ),
               ),
-              const SizedBox(height: 18),
-              Text(store.unreadCount > 0 ? s.notificationsNew(store.unreadCount) : s.notifications, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              const SizedBox(height: 10),
-              if (store.notifications.isEmpty)
-                SurfaceCard(child: Text(s.notificationsNone, style: const TextStyle(color: AppColors.muted)))
-              else
-                for (final n in store.notifications.take(15))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: SurfaceCard(
-                      // A task notice opens the task, a support notice its ticket; the rest just mark it read.
-                      onTap: n.type == 'task' || n.type == 'delivery' || n.type == 'support'
-                          ? () => store.openNotice(type: n.type, entityId: n.entityId, notificationId: n.id)
-                          : n.read
-                              ? null
-                              : () => store.markRead(n.id),
-                      padding: const EdgeInsets.all(14),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(displayNotice(s, title: n.title, body: n.body, titleFr: n.titleFr, bodyFr: n.bodyFr).$1,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                            const SizedBox(height: 2),
-                            Text(displayNotice(s, title: n.title, body: n.body, titleFr: n.titleFr, bodyFr: n.bodyFr).$2, style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.3)),
-                          ]),
-                        ),
-                        if (!n.read) Container(margin: const EdgeInsets.only(left: 8, top: 4), height: 8, width: 8, decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
-                      ]),
-                    ),
-                  ),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
