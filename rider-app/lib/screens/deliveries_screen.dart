@@ -419,17 +419,38 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
     final canMap = MapsConfig.enabled && groupStops(store.active).any((st) => navTargetFor(st.first)?.pin != null);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      // One family of controls: the bag status (a pill), then two same-height capsule controls (sort, map). They sit on one
+      // line when they fit and wrap together, centred, when the text is large or French.
+      child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (bag.capacity != null)
-          Pill(s.roundBag(bag.load, bag.capacity!), key: const ValueKey('bag-pill'), color: (full ? AppColors.danger : AppColors.primary).withValues(alpha: 0.12), textColor: full ? AppColors.danger : AppColors.primary),
-        if (full) Pill(s.roundBagFull, key: const ValueKey('bag-full'), color: AppColors.danger.withValues(alpha: 0.12), textColor: AppColors.danger),
+          Pill(s.roundBag(bag.load, bag.capacity!),
+              key: const ValueKey('bag-pill'), fontSize: 13, color: (full ? AppColors.danger : AppColors.primary).withValues(alpha: 0.12), textColor: full ? AppColors.danger : AppColors.primary),
+        // Full is the louder of the two bag pills: solid red with a warning mark, so it never reads as a repeat of the count.
+        if (full) Pill(s.roundBagFull, key: const ValueKey('bag-full'), fontSize: 13, icon: Icons.warning_amber_rounded, color: AppColors.danger, textColor: Colors.white),
         FilterChip(
           key: const ValueKey('nearest-first'),
           label: Text(s.roundNearestFirst),
+          labelStyle: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: _nearest ? AppColors.primary : AppColors.inkSoft),
+          avatar: Icon(Icons.near_me_rounded, size: 16, color: _nearest ? AppColors.primary : AppColors.muted),
+          showCheckmark: false,
+          backgroundColor: AppColors.surface,
+          selectedColor: AppColors.primary.withValues(alpha: 0.12),
+          shape: StadiumBorder(side: BorderSide(color: _nearest ? AppColors.primary : AppColors.line, width: 1.2)),
+          visualDensity: VisualDensity.compact,
           selected: _nearest,
           onSelected: (on) => unawaited(_setNearest(on)),
         ),
-        if (canMap) OutlinedButton(key: const ValueKey('round-map'), onPressed: _openRoundMap, child: ButtonLabel(s.roundMap)),
+        if (canMap)
+          ActionChip(
+            key: const ValueKey('round-map'),
+            label: Text(s.roundMap),
+            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.primary),
+            avatar: const Icon(Icons.map_outlined, size: 16, color: AppColors.primary),
+            backgroundColor: AppColors.surface,
+            shape: const StadiumBorder(side: BorderSide(color: AppColors.primary, width: 1.2)),
+            visualDensity: VisualDensity.compact,
+            onPressed: _openRoundMap,
+          ),
       ]),
     );
   }

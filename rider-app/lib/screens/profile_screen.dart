@@ -6,6 +6,7 @@ import '../services/payout_account_store.dart';
 import 'more/rider_auth.dart' show RiderField;
 import '../l10n/shift_strings.dart';
 import '../l10n/strings.dart';
+import '../widgets/language_switcher.dart';
 import '../services/models.dart';
 import '../services/notification_sound.dart';
 import '../services/rider_store.dart';
@@ -67,13 +68,7 @@ class ProfileScreen extends StatelessWidget {
                   const Icon(Icons.translate_rounded, color: AppColors.primary),
                   const SizedBox(width: 12),
                   Expanded(child: Text(s.language, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5))),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(visualDensity: VisualDensity.compact, selectedBackgroundColor: AppColors.primary, selectedForegroundColor: Colors.white),
-                    segments: const [ButtonSegment(value: 'en', label: Text('EN')), ButtonSegment(value: 'fr', label: Text('FR'))],
-                    selected: {locale.languageCode},
-                    onSelectionChanged: (v) => onLocaleChanged(Locale(v.first)),
-                  ),
+                  const LanguageSwitcher(),
                 ]),
               ),
               const SizedBox(height: 12),
