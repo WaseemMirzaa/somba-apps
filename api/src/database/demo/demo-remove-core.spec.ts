@@ -1,5 +1,5 @@
 import { ParcelGroup, ParcelGroupOrder, AuditLog, CaseSellerMessage, Dispute, DisputeMessage, Conversation, ConversationMessage, Parcel, ParcelScan, Translation, WarehouseBatch } from '../entities';
-import { mkdtempSync, writeFileSync, existsSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
@@ -23,6 +23,12 @@ import {
   RiderEarning,
   RiderShift,
   HubOpsSettings,
+  RiderVehicle,
+  RiderDocument,
+  RiderPayout,
+  DeliveryProof,
+  OrderRequest,
+  PrivateFile,
 } from '../entities';
 import { removeDemo, planRemoval } from './demo-remove-core';
 import { DEMO_HUB_NAME } from './demo-common';
@@ -420,6 +426,72 @@ describe('demo removal', () => {
     expect((await shifts.find()).map((x) => x.riderId)).toEqual([realRider.id]);
     expect((await ops.find()).map((x) => x.hubId)).toEqual([realHub.id]); // the demo warehouse's rule and rates went with it; the real warehouse keeps its row
     expect((await ds.getRepository(AuditLog).find()).map((a) => a.detail)).toEqual(['real']);
+  });
+
+  it('removes the vehicle, documents (with their private file), proofs of delivery (with both files under pod/), order requests and payout audit lines of the demo, and keeps a real rider\'s and a real customer\'s', async () => {
+    const w = await world();
+    const demoRider = await user('rider@demo.komoriko.test', 'rider', 'Demo Rider');
+    const realRider = await user('rider2@company.com', 'rider', 'Real Rider');
+    const realHub = await ds.getRepository(Hub).save(ds.getRepository(Hub).create({ name: 'Entrepôt Kinshasa', city: 'Kinshasa' }));
+    const tasks = ds.getRepository(DeliveryTask);
+    const demoTask = await tasks.save(tasks.create({ orderId: w.dOrder.id, orderReference: 'KOM-DEMO', kind: 'delivery', status: 'delivered', riderId: demoRider.id, hubId: realHub.id }));
+    const realTask = await tasks.save(tasks.create({ orderId: w.realOrder.id, orderReference: 'KOM-REAL', kind: 'delivery', status: 'delivered', riderId: realRider.id, hubId: realHub.id }));
+    // vehicles and documents
+    const vehicles = ds.getRepository(RiderVehicle);
+    const demoVehicle = await vehicles.save(vehicles.create({ riderId: demoRider.id, type: 'motorbike' }));
+    await vehicles.save(vehicles.create({ riderId: realRider.id, type: 'car' }));
+    const files = ds.getRepository(PrivateFile);
+    const mkFile = (owner: string, stored: string) => files.save(files.create({ ownerUserId: owner, kind: 'rider_doc', storedName: stored, mime: 'image/jpeg', size: 1 }));
+    writeFileSync(join(dirs.priv, 'demo-doc.jpg'), 'x');
+    writeFileSync(join(dirs.priv, 'real-doc.jpg'), 'x');
+    const demoFile = await mkFile(demoRider.id, 'demo-doc.jpg');
+    const realFile = await mkFile(realRider.id, 'real-doc.jpg');
+    const docs = ds.getRepository(RiderDocument);
+    const demoDoc = await docs.save(docs.create({ riderId: demoRider.id, type: 'driver_licence', fileId: demoFile.id, mime: 'image/jpeg', size: 1, status: 'approved' }));
+    await docs.save(docs.create({ riderId: realRider.id, type: 'driver_licence', fileId: realFile.id, mime: 'image/jpeg', size: 1, status: 'approved' }));
+    // proofs and their files
+    mkdirSync(join(dirs.priv, 'pod'));
+    for (const f of ['demo-photo.jpg', 'demo-sign.png', 'real-photo.jpg', 'real-sign.png']) writeFileSync(join(dirs.priv, 'pod', f), 'x');
+    const proofs = ds.getRepository(DeliveryProof);
+    await proofs.save(proofs.create({ taskId: demoTask.id, orderId: w.dOrder.id, riderId: demoRider.id, photoFile: 'demo-photo.jpg', photoMime: 'image/jpeg', signatureFile: 'demo-sign.png', signatureMime: 'image/png' }));
+    await proofs.save(proofs.create({ taskId: realTask.id, orderId: w.realOrder.id, riderId: realRider.id, photoFile: 'real-photo.jpg', photoMime: 'image/jpeg', signatureFile: 'real-sign.png', signatureMime: 'image/png' }));
+    // order requests
+    const requests = ds.getRepository(OrderRequest);
+    await requests.save(requests.create({ customerId: w.dCust.id, requestKey: 'k1', orderId: w.dOrder.id, startedAt: new Date(), finishedAt: new Date(), outcome: 'placed' }));
+    await requests.save(requests.create({ customerId: w.realCustomer.id, requestKey: 'k1', orderId: w.realOrder.id, startedAt: new Date(), finishedAt: new Date(), outcome: 'placed' }));
+    // a payout and its audit line (the actor is the system, not a demo name), a vehicle audit line, and a real one
+    const payouts = ds.getRepository(RiderPayout);
+    const payout = await payouts.save(payouts.create({ riderId: demoRider.id, reference: 'RP-1', amountUsd: 1, lineIds: '[]', lineCount: 0, phone: '+243900000131', provider: 'AFRICELL_COD', status: 'failed', failureReason: 'x', createdBy: 'f' }));
+    const audit = ds.getRepository(AuditLog);
+    const line = (action: string, entityId: string, detail: string) => audit.save(audit.create({ actor: 'pawaPay', role: 'system', action, entity: 'rider_payout', entityId, detail }));
+    await line('rider.pay.failed', payout.id, 'demo payout');
+    await line('rider.vehicle.updated', demoVehicle.id, 'demo vehicle');
+    await line('rider.document.approved', demoDoc.id, 'demo doc');
+    await line('rider.pay.failed', 'real-payout', 'real');
+
+    const plan = await planRemoval(ds);
+    const counted = Object.fromEntries(plan.counts);
+    expect([counted['rider_vehicles'], counted['rider_documents'], counted['delivery_proofs'], counted['order_requests']]).toEqual([1, 1, 1, 1]);
+    expect(plan.files.proofs.sort()).toEqual(['demo-photo.jpg', 'demo-sign.png']);
+    const dry = await removeDemo(ds, { yes: false, uploadDir: dirs.up, privateDir: dirs.priv });
+    expect(dry.deleted).toEqual([]);
+    expect(existsSync(join(dirs.priv, 'pod', 'demo-photo.jpg'))).toBe(true);
+
+    const res = await removeDemo(ds, { yes: true, uploadDir: dirs.up, privateDir: dirs.priv });
+    expect(res.blockers).toEqual([]);
+    expect((await vehicles.find()).map((v) => v.riderId)).toEqual([realRider.id]);
+    expect((await docs.find()).map((d) => d.riderId)).toEqual([realRider.id]);
+    expect((await proofs.find()).map((p) => p.riderId)).toEqual([realRider.id]);
+    expect((await requests.find()).map((r) => r.customerId)).toEqual([w.realCustomer.id]);
+    expect(existsSync(join(dirs.priv, 'pod', 'demo-photo.jpg'))).toBe(false);
+    expect(existsSync(join(dirs.priv, 'pod', 'demo-sign.png'))).toBe(false);
+    expect(existsSync(join(dirs.priv, 'pod', 'real-photo.jpg'))).toBe(true);
+    expect(existsSync(join(dirs.priv, 'pod', 'real-sign.png'))).toBe(true);
+    expect(existsSync(join(dirs.priv, 'demo-doc.jpg'))).toBe(false);
+    expect(existsSync(join(dirs.priv, 'real-doc.jpg'))).toBe(true);
+    expect((await files.find()).map((f) => f.storedName)).toEqual(['real-doc.jpg']);
+    expect(res.filesRemoved.private).toBe(3); // the document scan and the two proof files
+    expect((await audit.find()).map((a) => a.detail)).toEqual(['real']);
   });
 
   it('refuses while a real delivery uses the demo warehouse', async () => {

@@ -10,6 +10,7 @@ import {
   CmsBlock,
   Conversation,
   ConversationMessage,
+  DeliveryProof,
   DeliveryTask,
   DeliveryTaskEvent,
   DeviceToken,
@@ -28,6 +29,7 @@ import {
   NotificationRead,
   Order,
   OrderItem,
+  OrderRequest,
   Parcel,
   ParcelGroup,
   ParcelGroupOrder,
@@ -38,9 +40,11 @@ import {
   PayoutStatementLine,
   PrivateFile,
   RefreshToken,
+  RiderDocument,
   RiderEarning,
   RiderPayout,
   RiderShift,
+  RiderVehicle,
   Product,
   ProductQuestion,
   ProductView,
@@ -93,7 +97,8 @@ export interface RemovalPlan {
   /** Notes about real rows the removal adjusts or cannot restore. */
   notes: string[];
   userIds: string[];
-  files: { public: string[]; private: string[] };
+  /** `proofs`: the photo and signature files of the demo's proofs of delivery (in `<private dir>/pod`). */
+  files: { public: string[]; private: string[]; proofs: string[] };
 }
 
 export interface RemovalResult extends RemovalPlan {
@@ -138,6 +143,14 @@ interface Ids {
   payments: string[];
   /** Per-parcel incentive lines of demo riders, of demo legs or of the demo warehouse (the audit lines about them go too). */
   earnings: string[];
+  /** Mobile-money payouts of demo riders (the audit lines `rider.pay.*` carry their id). */
+  riderPayouts: string[];
+  /** Vehicle and document rows of demo riders (the audit lines and notices about them carry their id). */
+  vehicles: string[];
+  riderDocs: string[];
+  proofs: string[];
+  /** Photo and signature file names of the demo's proofs of delivery. */
+  proofFiles: string[];
   notifications: string[];
 }
 
@@ -332,6 +345,22 @@ async function collect(ds: DataSource): Promise<Ids> {
     ['taskId', ids.tasks],
     ['hubId', ids.hubs],
   ]);
+  ids.riderPayouts = await col(RiderPayout, 'id', [['riderId', ids.users]]);
+  ids.vehicles = await col(RiderVehicle, 'id', [['riderId', ids.users]]);
+  ids.riderDocs = await col(RiderDocument, 'id', [['riderId', ids.users]]);
+  const proofRows = where([
+    ['taskId', ids.tasks],
+    ['riderId', ids.users],
+  ]);
+  const proofs = proofRows
+    ? await ds
+        .getRepository(DeliveryProof)
+        .createQueryBuilder('x')
+        .where(proofRows.sql.replace(/\b([a-zA-Z]+) IN/g, 'x.$1 IN'), proofRows.params)
+        .getMany()
+    : [];
+  ids.proofs = proofs.map((p) => p.id);
+  ids.proofFiles = uniq(proofs.flatMap((p) => [p.photoFile, p.signatureFile]));
   // The notices about all of the above (their translations are keyed by the notice id).
   ids.notifications = [];
   const noticeIds = entityIds(ids);
@@ -367,6 +396,9 @@ const entityIds = (i: Ids) =>
     ...i.payouts,
     ...i.payments,
     ...i.earnings,
+    ...i.riderPayouts,
+    ...i.vehicles,
+    ...i.riderDocs,
     ...i.notifications,
   ]);
 
@@ -589,6 +621,19 @@ function steps(i: Ids): Step[] {
       ],
     },
     { label: 'rider_shifts', entity: RiderShift, terms: [['riderId', i.users]] },
+    // Compliance rows and proofs of delivery of the demo riders and legs (their files go after the rows).
+    { label: 'rider_vehicles', entity: RiderVehicle, terms: [['riderId', i.users]] },
+    { label: 'rider_documents', entity: RiderDocument, terms: [['riderId', i.users]] },
+    {
+      label: 'delivery_proofs',
+      entity: DeliveryProof,
+      terms: [
+        ['taskId', i.tasks],
+        ['riderId', i.users],
+      ],
+    },
+    // Idempotency rows of the checkout (they point at demo orders only through demo customers).
+    { label: 'order_requests', entity: OrderRequest, terms: [['customerId', i.users]] },
     { label: 'delivery_tasks', entity: DeliveryTask, terms: [['id', i.tasks]] },
     {
       label: 'transfer_runs',
@@ -906,7 +951,7 @@ export async function planRemoval(
     blockers: await blockersOf(ds, ids),
     notes,
     userIds: ids.users,
-    files: { public: pub, private: priv },
+    files: { public: pub, private: priv, proofs: ids.proofFiles },
   };
 }
 
@@ -1013,5 +1058,7 @@ export async function removeDemo(
     plan.files.public.map((n) => (n.includes('.') ? n : `${n}.jpg`)),
   );
   result.filesRemoved.private = unlinkIn(opts.privateDir, plan.files.private);
+  // The proof photos and signatures live in `<private dir>/pod` (`proofDir()` of the delivery-proof module).
+  result.filesRemoved.private += unlinkIn(join(opts.privateDir, 'pod'), plan.files.proofs);
   return result;
 }

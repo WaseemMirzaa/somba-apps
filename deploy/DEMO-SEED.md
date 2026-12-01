@@ -2,7 +2,7 @@
 
 This puts a complete set of test data on a running KOMORIKO server, so you can try the customer app and the seller portal (and the admin and warehouse portals) with real-looking stores, orders and messages.
 
-- It only **adds**. It never wipes anything, never touches your real admin, your real warehouse or the geography, and never changes a setting, with one opt-in exception: `--with-express` switches express delivery on (see "Express delivery" below).
+- It only **adds**. It never wipes anything, never touches your real admin, your real warehouse or the geography, and never changes a setting, with two opt-in exceptions: `--with-express` switches express delivery on (see "Express delivery" below) and `--with-incentives` switches rider incentives on (see "Rider incentives" below). **Both change the whole platform, and the removal does not switch them back.**
 - Run it twice and the second run adds nothing.
 - One command removes it again, and leaves your real customers, orders and stores exactly as they were.
 
@@ -40,13 +40,17 @@ sudo cat /etc/somba/demo-credentials.txt   # every account, its password, its tw
 
 | What you want | Command |
 |---|---|
+| **Recommended for a full demo**: add it with express orders and the rider Earnings card | `bash /opt/somba/deploy/seed-demo.sh --with-express --with-incentives` |
 | Add the demo and also switch **express delivery** on (see "Express delivery") | `bash /opt/somba/deploy/seed-demo.sh --with-express` |
+| Add the demo and also switch **rider incentives** on (see "Rider incentives") | `bash /opt/somba/deploy/seed-demo.sh --with-incentives` |
 | Give every demo account a new password | `bash /opt/somba/deploy/seed-demo.sh reset` |
 | Choose the password yourself (12+ characters) | `DEMO_PASSWORD='your-long-password' bash /opt/somba/deploy/seed-demo.sh reset` |
 | See the current two-factor code of an account | `bash /opt/somba/deploy/seed-demo.sh code seller.a@demo.komoriko.test` |
 | See what a removal would delete (changes nothing) | `bash /opt/somba/deploy/seed-demo.sh remove` |
 | Remove the demo | `bash /opt/somba/deploy/seed-demo.sh remove --yes` |
 | Refresh the dates (see "Time") | remove with `--yes`, then add again |
+
+**Fresh clock on a server seeded before.** A second run is a top-up: it adds what this version added and leaves what is there. The new orders are dated from today while the older demo is dated from the day it was first added, riders' rounds, shifts and suggestions from that first run may be stale or already finished by testers, and the earnings step may turn what testers did since into paid or pending lines. For one coherent clock on a server that already holds the demo: `bash /opt/somba/deploy/seed-demo.sh remove` (a dry run: read the blockers), then `remove --yes`, then `seed-demo.sh --with-express --with-incentives`. The removal deletes the credentials file, so the new run writes **new passwords** (or set `DEMO_PASSWORD` for a chosen one): tell anyone who had the old ones.
 
 Customers and store owners share one random password (the one you may hand to a client). Staff (all six admins, warehouse, riders) share a different one. `DEMO_PASSWORD` instead sets one password for everyone.
 
@@ -60,9 +64,10 @@ If you switch on the platform rule "staff two-factor required" while the demo ha
 
 ## What it creates
 
-- **44 accounts**: 18 customers (ten from before, eight more that look like real people, see "Customer app: what each demo customer can show"), 6 admins (one per department plus the super admin), warehouse manager, supervisor and operator, two riders (one of them mid-round), a supervisor and a rider for a second demo warehouse, 8 store owners and 5 team members of store A.
+- **44 accounts** (unchanged by the latest additions): 18 customers (ten from before, eight more that look like real people, see "Customer app: what each demo customer can show"), 6 admins (one per department plus the super admin), warehouse manager, supervisor and operator, two riders (one of them mid-round), a supervisor and a rider for a second demo warehouse, 8 store owners and 5 team members of store A.
 - **8 stores** and **45 listings** in every state, in 8 categories, with **114 pictures** (about 7.4 MB: Unsplash photos, drawn logos and drawn customer avatars, credits in `deploy/demo/images/CREDITS.md`).
 - **About 120 orders** (all of them with express delivery and a mobile-money sandbox on; fewer without, see "Customer app: what each demo customer can show") in every state, with their legs, riders and warehouse scans, wallet payments, refunds, returns, an exchange, a replacement, a dispute, 16 reviews (8 with photos), questions, chats (with photos), support tickets, a payout, campaigns, a flash sale, promo codes, banners, fraud alerts, warehouse incidents and stock. Twelve of them are the "orders to process" of the next section: work waiting for each active store, a split delivery and a failed attempt.
+- **Warehouse and rider additions (round 8)**: about 124 orders (four more, **M1-M4**, to the Maluku depot), **transfer runs** between Entrepôt Kinshasa and Entrepôt Maluku (one closed, one on the road, one planned, and a parcel waiting for a run), a **delivery through a run with its return coming back**, a **proof of delivery** (photo and signature), a **batch** in the batch builder's history, **aged-parcel alerts** (written so the server never pages a real admin), **vehicles**, **documents**, **shift history**, a **payout number**, two **rider payouts** (one paid by mobile money, one failed), a **clawback adjustment**, and **support tickets** from riders and from warehouse staff.
 - A second warehouse, **Entrepôt Maluku (démo)**, that serves only the commune of Maluku, so one order can travel between two warehouses. It is the only change near real routing: a real customer pinned in Maluku would be routed to it while the demo is installed.
 
 ## Both languages (English and French)
@@ -220,11 +225,11 @@ Eighteen customers (all `@demo.komoriko.test`, one shared password in `/etc/somb
 | `customer.cart@` Amina Diallo | en | New, ready to buy: a cart worth more than $30, items saved for later, a wishlist, an address, a wallet; apply `DEMOWELCOME` or `MAISON5` at checkout |
 | `customer.full@`, `customer.fr@`, `customer.new@`, `customer.unverified@`, `customer.fraud@`, `reviewer.1@` to `reviewer.4@` | | The original customers (see "The scenarios"); they now have an avatar too |
 
-**Orders per status, per customer** (what the check prints; the seed was run with express and the sandbox mobile-money provider on):
+**Orders per status, per customer** (`customer.full` and `customer.business` include the Maluku orders M1-M4 and are current; the **all** row is for a run without the mobile-money orders, so with them it is a few higher; the seed was run with express and the sandbox mobile-money provider on):
 
 | Customer | pending | confirmed | processing | shipped | out for delivery | delivered | cancelled | returned | total |
 |---|---|---|---|---|---|---|---|---|---|
-| `customer.full` | 0 | 2 | 3 | 2 | 1 | 6 | 1 | 1 | 16 |
+| `customer.full` | 0 | 2 | 3 | 3 | 1 | 6 | 1 | 2 | 18 |
 | `customer.fr` | 0 | 1 | 0 | 0 | 1 | 8 | 0 | 0 | 10 |
 | `customer.new` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `customer.unverified` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -236,12 +241,12 @@ Eighteen customers (all `@demo.komoriko.test`, one shared password in `/etc/somb
 | `customer.vip` | 0 | 1 | 1 | 1 | 1 | 10 | 0 | 0 | 14 |
 | `customer.regular.fr` | 0 | 1 | 0 | 1 | 1 | 8 | 0 | 0 | 11 |
 | `customer.regular.en` | 0 | 2 | 1 | 1 | 0 | 8 | 0 | 0 | 12 |
-| `customer.business` | 0 | 2 | 0 | 0 | 1 | 5 | 0 | 0 | 8 |
+| `customer.business` | 0 | 2 | 0 | 2 | 1 | 5 | 0 | 0 | 10 |
 | `customer.cancelled` | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 1 | 5 |
 | `customer.expat` | 1 | 1 | 0 | 0 | 1 | 2 | 2 | 0 | 7 |
 | `customer.newfr` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `customer.cart` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | **1** | **22** | **5** | **5** | **7** | **71** | **7** | **2** | **120** |
+| **all** | **1** | **22** | **5** | **9** | **9** | **71** | **7** | **3** | **127** |
 
 **Where to find each status and screen**
 
@@ -330,7 +335,7 @@ The demo also carries a fortnight of rider history and a rider in the middle of 
 
 What to know:
 
-- **Incentives stay as the server has them.** The seed never changes global settings, so `riderIncentivesEnabled` is left as it was (off by default). The seeded lines are in Admin > Rider pay either way. **To switch incentives on:** Admin > Settings > Rider incentives (the switch, and the platform rates; use $0.50 and $1.00 to match the seeded lines, because the seeded legs belong to Entrepôt Kinshasa, which has no rate of its own). **While it is off**, riders do not see the Earnings card, nothing new is credited, and History, the trace and the suggestions all work.
+- **Incentives stay as the server has them, unless you pass `--with-incentives`.** Without the flag the seed leaves `riderIncentivesEnabled` as it was (off by default): the seeded lines are in Admin > Rider pay either way, but the rider app shows no Earnings card. With the flag, see "Rider incentives" below. To switch it on by hand instead: Admin > Settings > Rider incentives (the switch, and the platform rates; use $0.50 and $1.00 to match the seeded lines).
 - **The nearest-rider rule only acts on the warehouse that has it and auto-assignment on.** The seed puts the rule on the demo warehouse only. Entrepôt Kinshasa (the real one, which the demo never changes) keeps its own rule: to see pickups added to a round by themselves, open Warehouse > Settings as `warehouse.manager`, choose **nearest rider** and tick **Auto-assignment**. The Suggested pickups panel works with either rule.
 - **The scenario ages.** The shared position of Demo Rider Two counts for 30 minutes; after that the stop of the rider's open legs (Kasa-Vubu) is used, so the suggestions stay. The shift is closed by the server after 16 hours: sign in as `rider.two` in the rider app and tap **Start shift** (in the app's Work screen), after which the rider app reports its own position. Pickups you assign leave the list: remove and add the demo again for a fresh start.
 - Order references of the round, in the three orders of customers `reviewer.1`, `reviewer.2` and `reviewer.3` (Kasa-Vubu, Kalamu, Bandalungwa).
@@ -355,6 +360,59 @@ Use any e-mail ending in `@demo.komoriko.test` so the removal also takes it out.
 
 Then sign in as `admin.super` (or moderation, operations), open **Sellers**, approve it. The owner then needs two-factor, pins the pickup location on the map, and can add a product (it goes to the moderation queue). This path is tested end to end by `api/test/demo-signup-check.cjs`.
 
+### Rider incentives (`--with-incentives`)
+
+The rider app shows its **Earnings card** only while the platform setting `riderIncentivesEnabled` is on, and it is off by default. To see the card (today and this week, paid, pending, voided, the adjustment, "paid by mobile money"):
+
+```bash
+bash /opt/somba/deploy/seed-demo.sh --with-incentives      # or: DEMO_WITH_INCENTIVES=1 bash ...
+```
+
+It sets `riderIncentivesEnabled=true`, and each platform per-parcel rate (`riderRatePickupUsd` 0.50, `riderRateDeliveryUsd` 1.00) **only when that rate is missing or 0**: a rate you entered is kept. It does this at the **end** of the run, after every demo leg moved, so the live crediting hook credits nothing during the seed. It prints a loud block when it switches the setting. From then on **every real rider pickup and delivery earns the per-parcel rate and riders see the card**; the removal does not switch it off. When you are done: **Admin > Settings > Rider incentives**, switch it off. Without the flag the seed prints how to get the card; if it was already on it says so and changes nothing. Pre-launch there are no real riders, so passing the flag now is safe; turn the switch off before launch if the pay rules are not decided.
+
+**VAT** has no flag. Switching it on changes the price every real customer pays, and orders keep the VAT of the moment they were placed, so a seed-time switch would not even change the existing demo orders. To see a VAT line: turn VAT on in Admin > Settings, place one order as `customer.cart` (code `DEMOWELCOME`), then turn it off again.
+
+## What to try, by surface
+
+Logins are the part before `@demo.komoriko.test`; the passwords are in `/etc/somba/demo-credentials.txt`.
+
+### Customer app and web shop
+
+| Login | Try |
+|---|---|
+| `customer.full` | Orders: the Maluku order **delivered through two warehouses** (M1) with its **return on the way back**; M2 **between warehouses**; G16 on the road between the hubs; every older state. |
+| `customer.business` | Two bulk orders to the Maluku depot (M3, M4) waiting for the inter-warehouse run. |
+| `customer.vip`, `.regular.fr`, `.regular.en`, `.cancelled`, `.expat`, `.newfr`, `.cart`, `.unverified`, `.suspended` | As in "Customer app: what each demo customer can show". |
+| any customer, with VAT on | The VAT line at checkout and on the order (see "Rider incentives" above: VAT has no flag). |
+
+### Rider app (and the rider web portal)
+
+| Login | Try |
+|---|---|
+| `rider.two` | Round (3 deliveries, bag 9/12, nearest first, map), History, **Shift** (on; last 6 working days), **Vehicle** (bicycle), **Documents** (licence pending, insurance rejected with its reason: upload again), **Profile > Payout number** (set, Africell), **Earnings** (with `--with-incentives`: paid by mobile money, pending, the -$1.00 adjustment), Support (a closed ticket). |
+| `rider` | Older-scenario legs, History, Shift **off** (tap Start shift, break, end; history of 6 days), **Vehicle** (motorbike), **Documents** (three approved; the insurance expires in 20 days), **Payout number** empty (add one), **Earnings**: approved lines after a failed payout (with its reason), Support (an open ticket on the failed attempt). |
+| `rider.maluku` | **Transfer run on the road** (TR-0002): arrive, scan the boxes at Maluku; the closed run (TR-0001, shown for 3 days); the delivery M1 and the return pickup in History; **Vehicle** (insurance expired, service overdue: warnings only); **no documents** (upload one); a shift **closed by the server** after 16 hours. |
+| a new rider made in Admin > Warehouses > Staff | The first sign-in forces a new password. |
+
+The rider web portal has no Earnings, Vehicle or Documents page: those are in the app only.
+
+### Warehouse portal
+
+| Login (tier) | Try |
+|---|---|
+| `warehouse.operator` (operator) | Desk: receive pickups (scan); the **Transfer out** tab: scan out the boxes of TR-0003 once a driver is set; Custody; Inventory. |
+| `warehouse.supervisor` (supervisor) | **Transfer runs**: TR-0003 planned (assign a driver, split, dispatch), the **proposal** for M4 (Create run), TR-0002 on the road, TR-0001 closed. **Batch builder**: history with one batch of Demo Rider, build another. **Aged parcels**: levels, "alerted at", return to seller. **Riders**: suggestions, **compliance** (approve or reject `rider.two`'s licence), **attendance**. Support (the printer ticket). Returns, exchanges, replacements, exceptions. |
+| `warehouse.manager` (manager) | Everything above, plus Analytics (batches, exceptions), My warehouse, **Rider pay** (read only; the failed payout), Settings. |
+| `warehouse.maluku` (supervisor, demo hub) | **Runs in**: receive TR-0002 (after `rider.maluku` scanned, or Mark scanned by hand), close it; Desk **Return transfer**: the M1 return waiting to go back; the task page of M1's delivery: **proof photo and signature**; Support (an answered ticket); Settings (nearest rider, rates). |
+
+### Seller and admin
+
+`seller.a`, `.b`, `.c` see M1-M4 in **Orders**. `admin.finance` > **Rider pay**: the payouts tab (one paid by mobile money, one failed with its reason), the payout numbers, the adjustment line, approve and mark paid. `admin.support`: tickets from riders and warehouse staff. `admin.operations`: the fulfilment mirrors (runs, aged parcels, riders, batches).
+
+### What not to press on a live payment provider
+
+With real pawaPay keys on the server, never press **Pay by mobile money** (Rider pay) or **Send with pawaPay** (seller payouts) for demo accounts: the demo numbers are made up (`+243 900 000 xxx`) and a real transfer would go to whoever owns that number. Put your own number on the account first. The seed itself never writes a payout waiting to be sent: the two rider payouts are written as paid and failed, so the server's two-minute payout jobs leave them alone.
+
 ## Phone numbers and SMS
 
 The demo phone numbers (`+243 900 000 xxx`) are made up, but a number is a number: when Twilio is live, a code sent to one could reach a stranger. Seeding itself sends no SMS or e-mail. **To test SMS or phone-code sign-in, first put your own number on the account** (profile > phone), and in the live sign-up samples below use your own number instead of the sample ones.
@@ -364,7 +422,7 @@ The demo phone numbers (`+243 900 000 xxx`) are made up, but a number is a numbe
 | Missing | Effect in the demo |
 |---|---|
 | Stripe | No card payments. Demo orders use the wallet. |
-| pawaPay (mobile money) | No top-up, no mobile-money checkout, no refund to a phone. The demo wallets were filled by the seed. |
+| pawaPay (mobile money) | No top-up, no mobile-money checkout, no refund to a phone, no "Pay by mobile money" for riders (the two demo payouts are already written). The demo wallets were filled by the seed. |
 | SMTP (e-mail) | No verification e-mail, password reset or team invitation e-mail. |
 | Twilio (SMS) | No phone code. `customer.unverified` can be seen blocked, but cannot be verified. |
 
@@ -380,6 +438,10 @@ The demo is dated relative to the day you add it. Two things age:
 - The new customers' newest delivered order (`customer.vip`, delivered 4 days ago) can be returned for 7 days after delivery; the oldest orders are about 90 days old, so after a few weeks the history is older than a "recent" list expects.
 - The awaiting-payment order of `customer.expat` closes by the platform's timeout (24 hours in manual mode, 15 minutes with the sandbox, `MM_PENDING_TTL_MIN`) and then reads as an expired payment.
 
+- The **shift history** shows 7 days in the rider app and the attendance card; the closed transfer run TR-0001 leaves the rider app after 3 days.
+- **Aged-parcel levels** keep growing with the parcels' age, but nobody is notified after the seed: every level of every open demo parcel was claimed by the seed on purpose (a level not yet due is claimed too), so the server's sweep never escalates a demo parcel to your real admins. A demo order placed later by a tester can still escalate after 72 hours.
+- The **failed payout**, the **adjustment** and the **rider documents** keep the dates they were written with (the insurance of `rider` shows "expiring" for 20 days, then "expired"; the vehicle dates move the same way).
+
 To start the clock again, remove the demo and add it again (a minute).
 
 ## What the demo does not cover
@@ -388,13 +450,18 @@ To start the clock again, remove the demo and add it again (a minute).
 - **Recently viewed** products live in the phone only: browse a few products and it fills.
 - A rejected product shows no written reason. The platform does not store one for products (stores and campaigns do).
 - No broadcast was sent, because a broadcast reaches every real customer.
+- **VAT** is a platform setting that changes real prices: no flag, see "Rider incentives". **Live shopping** and **cash on delivery** do not exist in the product.
+- The **rider web portal** has no Earnings, Vehicle or Documents page (the rider app has them).
+- Things that need a device or a live action: the live position on the tracking map (a rider app on the road), a delivery proof for an open leg (the rider captures it), the forced password of a new rider.
 
 ## Removal in detail
 
-`seed-demo.sh remove` prints, for every table, how many rows belong to the demo, and the files it would delete. `remove --yes` deletes exactly those rows in one transaction, then the picture files and the private documents, then reloads the API.
+`seed-demo.sh remove` prints, for every table, how many rows belong to the demo, and the files it would delete. `remove --yes` deletes exactly those rows in one transaction, then the picture files, the private documents and the proof-of-delivery photos and signatures, then reloads the API.
 
 It finds the demo **only** through the demo accounts. It leaves your settings, categories, geography, your admin and the real warehouse untouched.
 
 It refuses, and deletes nothing, while real data still points at the demo: a real order containing a demo product, or a real delivery that uses the demo warehouse or a demo rider. It tells you which orders; finish or cancel them, then run it again.
 
 Real products that carry a demo review get their rating recomputed. A demo customer who ordered a real product keeps no stock adjustment (the units are not given back).
+
+It also removes what the rider and warehouse additions wrote: rider vehicles and documents (the document scans are private files of the demo riders), proofs of delivery (rows and the files under `pod/` of the private folder), checkout idempotency rows (`order_requests`) of the demo customers, the rider payouts and the audit lines about them (their actor is the system, so they are matched by the payout id), transfer runs, batches, aged-parcel alerts, shifts and tickets. The two platform switches (`expressDeliveryEnabled`, `riderIncentivesEnabled`) are **not** switched back.

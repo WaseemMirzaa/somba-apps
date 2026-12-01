@@ -16,5 +16,7 @@ export interface DemoCtx {
   created: { created: number; existing: number };
   /** `expressDeliveryEnabled` is on (the demo switches it only with `--with-express`). Express orders are made only then. */
   expressOn: boolean;
+  /** When this run began: rows the live services wrote during the run (`createdAt` at or after it) are the seed's own, not a tester's. */
+  startedAt: Date;
   area: (code: string) => Promise<GeoArea>;
 }

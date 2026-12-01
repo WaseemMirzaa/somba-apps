@@ -42,7 +42,7 @@ async function run() {
     for (const [t, n] of res.counts)
       console.log(`  ${t.padEnd(26)} ${String(n).padStart(6)}`);
     console.log(
-      `\nFiles: ${res.files.public.length} picture(s) in the uploads folder, ${res.files.private.length} private document(s).`,
+      `\nFiles: ${res.files.public.length} picture(s) in the uploads folder, ${res.files.private.length} private document(s), ${res.files.proofs.length} proof-of-delivery file(s).`,
     );
     for (const n of res.notes) console.log(`Note: ${n}`);
     if (res.blockers.length) {
@@ -66,7 +66,7 @@ async function run() {
     }
     const total = res.deleted.reduce((t, [, n]) => t + n, 0);
     console.log(
-      `\n✅ Removed ${total} rows, ${res.filesRemoved.public} picture file(s) and ${res.filesRemoved.private} private document(s).`,
+      `\n✅ Removed ${total} rows, ${res.filesRemoved.public} picture file(s) and ${res.filesRemoved.private} private file(s).`,
     );
     console.log(
       'Restart the API so it forgets the demo warehouse and the demo stores (deploy/seed-demo.sh does it).',

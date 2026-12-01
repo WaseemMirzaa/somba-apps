@@ -1,4 +1,4 @@
-import { In, IsNull, LessThan } from 'typeorm';
+import { In, IsNull, LessThan, MoreThanOrEqual } from 'typeorm';
 import {
   AuditLog,
   DeliveryTask,
@@ -7,7 +7,6 @@ import {
   RiderEarning,
   RiderShift,
   Seller,
-  Setting,
   User,
 } from '../entities';
 import type { EarningBasis, EarningStatus, Hub } from '../entities';
@@ -91,16 +90,9 @@ export async function seedRiderMilestone(ctx: DemoCtx): Promise<MilestoneReport>
   const roundBoxes = await bagOf(ctx, two);
   const earnings = await seedEarnings(ctx, [rider, two, maluku], finance);
 
-  const settings = await ctx.ds.getRepository(Setting).find({ where: { key: In(['riderIncentivesEnabled', 'riderRatePickupUsd', 'riderRateDeliveryUsd']) } });
-  const on = settings.find((s) => s.key === 'riderIncentivesEnabled')?.value === 'true';
   log(`✓ rider milestone: trace ${retimed} leg(s) re-timed, ${positioned} row(s) placed, ${moved.length} leg(s) shared with Demo Rider Two`);
   log(`✓ return trip: Demo Rider Two is mid-round (bag ${roundBoxes}/12, on shift, last stop Kasa-Vubu); ready pickups of stores C, G and A are within 3 km, store B is outside the radius`);
   log(`✓ incentives: ${earnings.created} line(s) added (${earnings.paid} paid, ${earnings.pending} pending, ${earnings.voided} voided) at $${DEMO_RATE_PICKUP_USD.toFixed(2)} a pickup and $${DEMO_RATE_DELIVERY_USD.toFixed(2)} a delivery; the demo warehouse carries the same two rates`);
-  log(
-    on
-      ? '• Rider incentives are ON on this server (the seed never changes the switch): riders see their Earnings card and every new pickup / delivery earns at the rate that applies.'
-      : '• Rider incentives are OFF on this server (the seed never changes global settings). To turn them on: Admin > Settings > Rider incentives (switch, and the two per-parcel rates; $0.50 and $1.00 match the seeded lines). While it is off, riders do not see an Earnings card; Admin > Rider pay and the demo lines are there already, and nothing new is credited.',
-  );
   return { roundBoxes, trace: { retimed, positioned, moved: moved.length, reassigned: true }, earnings };
 }
 
@@ -446,7 +438,12 @@ async function seedEarnings(ctx: DemoCtx, riders: User[], finance: User): Promis
       await repo.update({ id: l.id }, { earnedAt: at, periodStart: p.start, periodEnd: p.end });
     }
   }
-  const fresh: RiderEarning[] = [];
+  // Lines the live hook wrote while THIS run drove the demo orders (incentives were already on): pending, dated "now" and re-dated
+  // above. They are updated below, never inserted again, so last week still ends up paid and one line of this week voided.
+  const adopted = new Set<string>();
+  const live = await repo.find({ where: { riderId: In(rid), status: 'pending', adjustsId: IsNull(), createdAt: MoreThanOrEqual(ctx.startedAt) } });
+  const fresh: RiderEarning[] = [...live];
+  for (const l of live) adopted.add(l.id);
   for (const e of events) {
     if (at(e) < last.start.getTime()) continue;
     let meta: Record<string, unknown> = {};
@@ -506,7 +503,7 @@ async function seedEarnings(ctx: DemoCtx, riders: User[], finance: User): Promis
   for (const l of fresh) {
     const saved = await repo.save(l);
     await q(ctx, 'UPDATE rider_earnings SET createdAt = ? WHERE id = ?', [l.earnedAt, saved.id]);
-    out.created++;
+    if (!adopted.has(saved.id)) out.created++;
     out[l.status === 'paid' ? 'paid' : l.status === 'voided' ? 'voided' : 'pending']++;
   }
   // The audit trail and the notice a finance admin's real actions leave (one per rider and step).

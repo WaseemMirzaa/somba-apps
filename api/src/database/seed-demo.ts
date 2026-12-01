@@ -52,6 +52,7 @@ import { seedEngagement } from './demo/demo-engagement';
 import { seedAdminQueues } from './demo/demo-admin';
 import { seedBilingual } from './demo/demo-bilingual';
 import { seedRiderMilestone } from './demo/demo-rider-milestone';
+import { seedRiderProfile } from './demo/demo-rider-profile';
 import { frOf, variantsFr } from './demo/demo-texts';
 import type { DemoCtx } from './demo/demo-ctx';
 
@@ -61,6 +62,12 @@ import type { DemoCtx } from './demo/demo-ctx';
  *
  *   npm run seed:demo:prod          (on a server, through deploy/seed-demo.sh)
  *   DEMO_PASSWORD='at-least-12-chars' DEMO_RESET_PASSWORDS=1 ...   (optional)
+ *
+ * Two optional switches change a PLATFORM setting (the removal never switches them back):
+ *   --with-express     (DEMO_WITH_EXPRESS=1)    expressDeliveryEnabled
+ *   --with-incentives  (DEMO_WITH_INCENTIVES=1) riderIncentivesEnabled (and the two per-parcel rates, only when they are not set)
+ * Before it writes anything it checks that the database has every table and column the demo uses (the API applies its migrations when
+ * it starts), and stops with a clear message when it is behind this code.
  *
  * Needs `bootstrap:prod` to have run first (settings, categories, geography, the launch warehouse, the admin).
  */
@@ -82,6 +89,46 @@ const SHIPPING_POLICY =
 /** Store B's proposal: it waits in the admin queue (a seller's policy goes live only when KOMORIKO admin approves it). */
 const PROPOSED_RETURNS_POLICY =
   'Returns within 7 days if the item is unused and in its box. Start a return from your order: KOMORIKO support decides and a rider collects the goods.';
+
+/** The tables and columns the demo writes through newer migrations: the seed stops BEFORE writing when one is missing. */
+const SCHEMA: Record<string, string[]> = {
+  users: ['lastLat', 'lastLng', 'lastPositionAt', 'payoutPhone', 'payoutOperator', 'payoutUpdatedAt'],
+  delivery_task_events: ['taskId', 'type', 'riderId', 'at'],
+  rider_earnings: ['traceEventId', 'payoutId', 'payoutNote', 'adjustsId', 'adjustReason'],
+  hub_ops_settings: ['autoAssignRule', 'returnTripRadiusKm', 'bagCapacity', 'ratePickupUsd', 'rateDeliveryUsd'],
+  rider_payouts: ['riderId', 'lineIds', 'receiptRef', 'failureReason'],
+  rider_vehicles: ['riderId', 'type'],
+  rider_documents: ['riderId', 'fileId', 'status'],
+  delivery_proofs: ['taskId', 'photoFile', 'signatureFile'],
+  rider_shifts: ['riderId', 'openRiderId', 'endReason'],
+  aged_alerts: ['taskId', 'level'],
+  parcels: ['code'],
+  parcel_scans: ['taskId'],
+  parcel_groups: ['customerId'],
+  transfer_runs: ['fromHubId', 'toHubId'],
+  warehouse_batches: ['riderId', 'taskIds'],
+  order_requests: ['customerId', 'requestKey'],
+};
+
+async function schemaPreflight(ds: DataSource): Promise<void> {
+  const runner = ds.createQueryRunner();
+  const missing: string[] = [];
+  try {
+    for (const [table, columns] of Object.entries(SCHEMA)) {
+      if (!(await runner.hasTable(table))) {
+        missing.push(table);
+        continue;
+      }
+      for (const c of columns) if (!(await runner.hasColumn(table, c))) missing.push(`${table}.${c}`);
+    }
+  } finally {
+    await runner.release();
+  }
+  if (missing.length)
+    throw new Error(
+      `The database is behind this code (missing: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', ...' : ''}): deploy main first (the API applies migrations when it starts; check \`pm2 logs somba-api\`). Nothing was written.`,
+    );
+}
 
 async function preflight(
   ds: DataSource,
@@ -141,6 +188,7 @@ async function run() {
 }
 
 async function main(app: INestApplicationContext) {
+  const startedAt = new Date();
   const ds = app.get(DataSource);
   const credFile =
     process.env.DEMO_CREDENTIALS_FILE ?? '/etc/somba/demo-credentials.txt';
@@ -158,6 +206,7 @@ async function main(app: INestApplicationContext) {
   for (const e of moved.skipped)
     log(`! ${e} was not renamed: the new address already exists.`);
 
+  await schemaPreflight(ds);
   const { warnings, mainHub } = await preflight(ds);
   for (const w of warnings) log(`! ${w}`);
   const expressOn = await settleExpress(
@@ -203,6 +252,7 @@ async function main(app: INestApplicationContext) {
     products: new Map(),
     created: counts,
     expressOn,
+    startedAt,
     area: async (code: string) => {
       const a = await app.get(GeoService).getByCode(code);
       if (!a) throw new Error(`Area ${code} is missing from the geography.`);
@@ -441,6 +491,14 @@ async function main(app: INestApplicationContext) {
   await seedAdminQueues(ctx);
   // The rider milestone: trace history, a mid-round rider with pickups near, the demo warehouse's rules, a fortnight of incentive lines.
   await seedRiderMilestone(ctx);
+  // Rider vehicles, documents, shift history, payout number, payouts, a clawback, rider tickets.
+  await seedRiderProfile(ctx);
+  // The incentive switch, LAST (after every demo leg moved, so the live hook credits nothing while the seed runs): --with-incentives only.
+  await settleIncentives(
+    ds,
+    process.env.DEMO_WITH_INCENTIVES === '1' ||
+      process.argv.includes('--with-incentives'),
+  );
   // Every record in both languages (and the French the first run of an older seed never wrote).
   await seedBilingual(ctx);
 
@@ -504,6 +562,59 @@ async function settleExpress(ds: DataSource, want: boolean): Promise<boolean> {
     '• express delivery is off, so the express orders are skipped. To get them: bash /opt/somba/deploy/seed-demo.sh --with-express (this switches the setting on; see deploy/DEMO-SEED.md).',
   );
   return false;
+}
+
+/** Per-parcel rates `--with-incentives` sets when the platform has none (the same two the seeded lines and the demo warehouse use). */
+const DEFAULT_RATE_PICKUP = '0.5';
+const DEFAULT_RATE_DELIVERY = '1';
+
+/**
+ * Rider incentives are off until the owner decides on pay, so the Earnings card of the rider app needs an explicit opt-in too
+ * (`--with-incentives`, or DEMO_WITH_INCENTIVES=1). It sets `riderIncentivesEnabled`, and each platform rate ONLY when it is missing or
+ * zero (a rate the owner entered is kept). The removal does not switch anything back. Returns whether incentives are on.
+ */
+async function settleIncentives(ds: DataSource, want: boolean): Promise<boolean> {
+  const repo = ds.getRepository(Setting);
+  const read = async (key: string) => (await repo.findOne({ where: { key } }))?.value;
+  const put = async (key: string, value: string) => {
+    if (await repo.findOne({ where: { key } })) await repo.update({ key }, { value });
+    else await repo.save(repo.create({ key, value }));
+  };
+  const wasOn = (await read('riderIncentivesEnabled')) === 'true';
+  if (want) {
+    const rates: string[] = [];
+    for (const [key, def] of [
+      ['riderRatePickupUsd', DEFAULT_RATE_PICKUP],
+      ['riderRateDeliveryUsd', DEFAULT_RATE_DELIVERY],
+    ] as const) {
+      const v = await read(key);
+      if (v === undefined || !(Number(v) > 0)) {
+        await put(key, def);
+        rates.push(`${key} = ${def}`);
+      }
+    }
+    if (!wasOn) await put('riderIncentivesEnabled', 'true');
+    if (!wasOn || rates.length) {
+      log('');
+      log(
+        `!!! RIDER INCENTIVES ${wasOn ? 'RATES WERE SET' : 'WERE SWITCHED ON'} (setting riderIncentivesEnabled = true${rates.length ? `; ${rates.join(', ')}` : ''}), because you asked for --with-incentives.`,
+      );
+      log(
+        '!!! Every REAL rider pickup and delivery from now on earns the per-parcel rate, and riders see the Earnings card. The demo',
+      );
+      log(
+        '!!! removal does NOT switch it back off: Admin > Settings > Rider incentives (switch off) when you are done testing.',
+      );
+      log('');
+    } else log('• rider incentives are on: the Earnings card shows (the seed did not change that setting).');
+    return true;
+  }
+  log(
+    wasOn
+      ? '• rider incentives are ON on this server (the seed never changes the switch without --with-incentives): riders see their Earnings card and every new pickup / delivery earns at the rate that applies.'
+      : '• rider incentives are OFF on this server, so the rider app shows no Earnings card (Admin > Rider pay and the demo lines are there already, nothing new is credited). To get the card: bash /opt/somba/deploy/seed-demo.sh --with-incentives (this switches the setting on; see deploy/DEMO-SEED.md), or Admin > Settings > Rider incentives.',
+  );
+  return wasOn;
 }
 
 function roleLabelOf(a: DemoAccount): string {
