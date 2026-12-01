@@ -491,7 +491,8 @@ describe('rider payouts and clawback', () => {
     it('the adjustment nets against the next payout: approve it with the new lines and pay the net', async () => {
       await withNumber();
       const paid = await line({ status: 'paid', taskId: 't-1', amountUsd: 1 });
-      await reverse('t-1');
+      // pinned inside PERIOD: the adjustment's period follows the reversal time, and the totals below read PERIOD
+      await reverse('t-1', { at: new Date('2026-11-26T09:00:00Z') });
       const fresh = await line({ amountUsd: 3 });
       const [adj] = await adjustments();
       await incentives.approve(finance, { ids: [adj.id] });
