@@ -142,6 +142,8 @@ class _FloatingNav extends StatelessWidget {
                     boxShadow: selected ? AppShadow.lifted : null,
                   ),
                   child: Row(
+                    // Content width when selected (the cap only limits it); an unselected slot is tight, so this still centres.
+                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       count > 0 ? Stack(clipBehavior: Clip.none, children: [icon, Positioned(top: -6, right: -12, child: _Badge(count, key: items[i].badgeKey))]) : icon,
@@ -151,7 +153,7 @@ class _FloatingNav extends StatelessWidget {
                           curve: Curves.easeOutCubic,
                           child: selected
                               ? Padding(
-                                  padding: const EdgeInsets.only(left: 8),
+                                  padding: EdgeInsets.only(left: count > 0 ? 14 : 8), // room for the badge that overhangs the icon
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(items[i].label,

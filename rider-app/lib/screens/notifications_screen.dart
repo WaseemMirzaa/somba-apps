@@ -84,28 +84,41 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         fontSize: 14)),
                               ]),
                         ),
-                        if (unread > 0)
+                        if (unread > 0) ...[
+                          const SizedBox(width: 12),
+                          // A capsule on the header, one line; a long label (French, large text) shrinks instead of wrapping.
                           Flexible(
-                            child: TextButton(
-                              key: const ValueKey('notifications-mark-all'),
-                              onPressed: _busy ? null : _markAll,
-                              style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  disabledForegroundColor: Colors.white,
-                                  minimumSize: const Size(0, 44)),
-                              child: _busy
-                                  ? const SizedBox(
-                                      height: 18,
-                                      width: 18,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white))
-                                  : Text(s.notificationsMarkAll,
-                                      maxLines: 2,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700)),
+                            flex: 2,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Material(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.35))),
+                                child: InkWell(
+                                  key: const ValueKey('notifications-mark-all'),
+                                  customBorder: const StadiumBorder(),
+                                  onTap: _busy ? null : _markAll,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 44),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                                      child: Center(
+                                        widthFactor: 1,
+                                        child: _busy
+                                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                            : FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(s.notificationsMarkAll,
+                                                    maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
+                        ],
                       ]),
                 ),
                 Padding(
