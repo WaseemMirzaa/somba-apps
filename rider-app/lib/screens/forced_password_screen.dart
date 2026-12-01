@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/strings.dart';
 import '../services/rider_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/language_switcher.dart';
 import '../widgets/ui.dart';
 import 'more/rider_auth.dart' show RiderField;
 
@@ -86,7 +87,7 @@ class _ForcedPasswordScreenState extends State<ForcedPasswordScreen> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    child: LanguageToggle(key: const ValueKey('lang-toggle'), label: s.langSwitchTo, onTap: () => Strings.setLang(s.isFr ? 'en' : 'fr')),
+                    child: const LanguageSwitcher(key: ValueKey('lang-toggle'), tone: LanguageSwitcherTone.onBrand),
                   ),
                 ),
               ]),

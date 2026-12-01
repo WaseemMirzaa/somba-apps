@@ -4,7 +4,7 @@ include rsetup-logout.sc
 flash
 cap "The rider app starts in French here: the language button switches it||L'app livreur démarre en anglais ici : le bouton de langue la change" 3.6
 wait 3.6
-tap key:lang-toggle 1.2
+tap key:lang-switch-en 1.2
 say "Sign in with the rider account created by the fleet team||Connexion avec le compte livreur créé par l'équipe flotte" 3
 type key:rider-email "rider@somba.app"
 type key:rider-password "{{DEMO_PASSWORD}}"

@@ -9,6 +9,7 @@ import '../services/rider_store.dart';
 import '../services/trace_models.dart';
 import '../services/trace_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/language_switcher.dart';
 import '../widgets/ui.dart';
 import 'earnings_card.dart';
 
@@ -50,7 +51,11 @@ class _WorkScreenState extends State<WorkScreen> {
               padding: EdgeInsets.fromLTRB(20, top + 22, 20, 26),
               decoration: const BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.navWork, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14)),
+                Row(children: [
+                  Expanded(child: Text(s.navWork, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14))),
+                  // Large text must not push the switcher out of the row: it shrinks instead.
+                  const Flexible(child: Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: LanguageSwitcher(tone: LanguageSwitcherTone.onBrand)))),
+                ]),
                 const SizedBox(height: 6),
                 Text('${e.completedToday}', key: const ValueKey('work-today'), style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800)),
                 Text(s.workTodaySub, key: const ValueKey('work-today-sub'), style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),

@@ -4,6 +4,7 @@ import '../../l10n/strings.dart';
 import '../../services/rider_store.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import '../../theme/app_theme.dart';
+import '../../widgets/language_switcher.dart';
 import '../../widgets/ui.dart';
 
 // ---------------- Splash ----------------
@@ -112,7 +113,7 @@ class _RiderLoginScreenState extends State<RiderLoginScreen> {
             Row(children: [
               const RiderBrandMark(size: 56, radius: 16),
               const Spacer(),
-              LanguageToggle(key: const ValueKey('lang-toggle'), label: s.langSwitchTo, onTap: () => Strings.setLang(s.isFr ? 'en' : 'fr')),
+              const LanguageSwitcher(key: ValueKey('lang-toggle'), tone: LanguageSwitcherTone.onBrand),
             ]),
             const SizedBox(height: 18),
             Text(s.welcomeBack,
