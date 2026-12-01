@@ -54,7 +54,7 @@ class _WorkScreenState extends State<WorkScreen> {
                 Row(children: [
                   Expanded(child: Text(s.navWork, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14))),
                   // Large text must not push the switcher out of the row: it shrinks instead.
-                  const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: LanguageSwitcher(tone: LanguageSwitcherTone.onBrand))),
+                  const Flexible(child: Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: LanguageSwitcher(tone: LanguageSwitcherTone.onBrand)))),
                 ]),
                 const SizedBox(height: 6),
                 Text('${e.completedToday}', key: const ValueKey('work-today'), style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800)),
