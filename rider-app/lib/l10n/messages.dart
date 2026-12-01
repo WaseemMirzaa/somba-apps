@@ -52,7 +52,6 @@ const Map<String, (String, String)> kMessages = {
   'login_missing': ('Enter your email and password', 'Saisissez votre e-mail et votre mot de passe'),
   'forgot_password': ('Forgot password?', 'Mot de passe oublié ?'),
   'accounts_note': ('Rider accounts are created by the KOMORIKO fleet team.', 'Les comptes livreurs sont créés par l’équipe flotte de KOMORIKO.'),
-  'lang_switch_to': ('Français', 'English'),
   'reset_title': ('Reset password', 'Réinitialiser le mot de passe'),
   'forgot_heading': ('Forgot your password?', 'Mot de passe oublié ?'),
   'forgot_enter_email': ('Enter your email and we’ll send you a reset link.', 'Saisissez votre e-mail et nous vous enverrons un lien de réinitialisation.'),

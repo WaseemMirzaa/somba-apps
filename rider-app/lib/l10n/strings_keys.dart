@@ -34,7 +34,6 @@ extension StringsKeys on Strings {
   String get forgotPassword => t('forgot_password');
   String get forgotOff => t('forgot_off');
   String get accountsNote => t('accounts_note');
-  String get langSwitchTo => t('lang_switch_to');
   String get resetTitle => t('reset_title');
   String get forgotHeading => t('forgot_heading');
   String get forgotEnterEmail => t('forgot_enter_email');

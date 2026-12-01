@@ -369,7 +369,7 @@ void main() {
       expect(find.text('Bon retour'), findsOneWidget);
       expect(find.text(const Strings('fr').forgotPassword), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('lang-toggle')));
+      await tester.tap(find.byKey(const ValueKey('lang-switch-en')));
       await tester.pumpAndSettle();
       expect(find.text('Welcome back'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
