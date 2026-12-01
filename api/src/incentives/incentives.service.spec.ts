@@ -155,6 +155,20 @@ describe('IncentivesService', () => {
       await expect(ds.getRepository(RiderEarning).save(ds.getRepository(RiderEarning).create({ ...(await lines())[0], id: undefined as never }))).rejects.toThrow(/UNIQUE|unique/i);
     });
 
+    it('a muted hook (the demo seed) credits nothing and claws nothing back, even with incentives on; an unmuted instance still does', async () => {
+      await turnOn();
+      const other = new IncentivesService(ds.getRepository(RiderEarning), ds.getRepository(Setting), ds.getRepository(HubOpsSettings), ds.getRepository(Hub), ds.getRepository(User), ds.getRepository(AuditLog), trace, notifications as never, emitter as never);
+      svc.mute();
+      await row('delivered', 'delivery', { codes: ['A'] });
+      expect(await lines()).toHaveLength(0);
+      const e = await row('delivered', 'delivery', { codes: ['B'] });
+      await other.onEvent(e); // another process / instance (the running API) is not muted
+      expect(await compact()).toEqual(['delivery:1:0.5:pending']);
+      // A void (a reversed delivery) is ignored by the muted instance too.
+      await row('voided', 'delivery', { taskId: e.taskId, reason: 'x', meta: { reversal: true } });
+      expect(await compact()).toEqual(['delivery:1:0.5:pending']);
+    });
+
     it('concurrent identical events still credit once', async () => {
       await turnOn();
       const e = await row('delivered', 'delivery', { codes: ['A'] });
