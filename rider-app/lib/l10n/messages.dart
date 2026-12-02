@@ -176,7 +176,7 @@ const Map<String, (String, String)> kMessages = {
   'notifications_yesterday': ('Yesterday', 'Hier'),
   'notifications_empty_hint': ('New tasks, payouts and support replies appear here.', 'Les nouvelles tâches, les paiements et les réponses du support s’affichent ici.'),
   'notifications_load_failed': ('Could not load notifications.', 'Impossible de charger les notifications.'),
-  'notifications_none': ('Nothing yet. New deliveries and updates show up here.', 'Rien pour le moment. Les nouvelles livraisons et mises à jour s’affichent ici.'),
+  'notifications_none': ('No notifications yet', 'Aucune notification pour le moment'),
   'bg_title': ('Delivery in progress', 'Livraison en cours'),
   'bg_text': ('Sharing your position with the customer', 'Partage de votre position avec le client'),
   'bg_channel': ('Delivery tracking', 'Suivi de livraison'),
