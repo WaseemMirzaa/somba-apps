@@ -78,8 +78,36 @@ class DeliveriesScreen extends StatefulWidget {
   State<DeliveriesScreen> createState() => _DeliveriesScreenState();
 }
 
+/// How long a card jumped to from a notification keeps its outline, and how long the outline then takes to fade.
+const Duration kTaskFocusHold = Duration(milliseconds: 1600);
+const Duration kTaskFocusFade = Duration(milliseconds: 400);
+
+/// How long a requested task is waited for (the list or the socket refresh may still be arriving) before giving up.
+const Duration kTaskFocusPatience = Duration(seconds: 5);
+const Duration kTaskFocusScroll = Duration(milliseconds: 350);
+const double kTaskFocusAlignment = 0.1;
+const double kTaskFocusOutline = 2;
+const int kTaskFocusMaxSteps = 40;
+
 class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBindingObserver {
   final store = RiderStore.instance;
+
+  /// The Active / Done list's scroll, and one key per row so a built card can be scrolled to.
+  final _scroll = ScrollController();
+  final Map<String, GlobalKey> _rowKeys = {};
+  List<Object> _rows = const [];
+
+  /// A task a notification asked to show: kept here (the focus itself is cleared at once) until its card was brought into view.
+  String? _pendingTask;
+  DateTime _pendingUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  int _steps = 0;
+  bool _tryQueued = false;
+
+  /// The outlined card: its row, the task asked for, and whether the outline is still fully drawn (false while it fades).
+  String? _hlRow;
+  String? _hlTask;
+  bool _hlOn = false;
+  Timer? _hlTimer;
   int _tab = 0; // 0 active · 1 done
   bool _busy = false;
 
@@ -114,17 +142,125 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     store.focus.removeListener(_onFocus);
     _search.dispose();
+    _scroll.dispose();
+    _hlTimer?.cancel();
     super.dispose();
   }
 
-  /// A tapped notification: open Active or Done, then clear the request.
+  /// A tapped notification: open Active or Done, then clear the request. A task it names is scrolled to and outlined.
   void _onFocus() {
-    final sub = store.focus.value?.deliveriesTab;
+    final f = store.focus.value;
+    final sub = f?.deliveriesTab;
     if (sub == null) return;
-    setState(() => _tab = sub);
+    final task = f?.taskId;
+    setState(() {
+      _tab = sub;
+      if (task != null && task.isNotEmpty) {
+        _pendingTask = task;
+        _pendingUntil = DateTime.now().add(kTaskFocusPatience);
+        _steps = 0;
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (store.focus.value?.deliveriesTab != null) store.focus.value = null;
     });
+    _queueTry();
+  }
+
+  void _queueTry() {
+    if (_tryQueued || _pendingTask == null) return;
+    _tryQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _tryQueued = false;
+      if (mounted) _tryFocus();
+    });
+  }
+
+  /// The legs a list row holds (a stop's legs, or a transfer run's parcels).
+  List<DeliveryTaskDto> _legsOf(Object row) => switch (row) {
+        RoundStop r => r.stop.legs,
+        LegStop l => l.legs,
+        TransferRun r => store.tasksOfRun(r),
+        _ => const [],
+      };
+
+  String? _rowId(Object row) => switch (row) {
+        RoundStop r => r.id,
+        LegStop l => l.id,
+        TransferRun r => 'run-${r.id}',
+        _ => null,
+      };
+
+  /// The row holding task [id]; failing that, the row holding a leg of the order [id].
+  int _rowIndexFor(String id) {
+    final byTask = _rows.indexWhere((r) => _legsOf(r).any((t) => t.id == id));
+    return byTask >= 0 ? byTask : _rows.indexWhere((r) => _legsOf(r).any((t) => t.orderId == id));
+  }
+
+  /// Brings the pending task's card into view, then outlines it. The list is lazy, so a row far away has no context yet: jump
+  /// towards where it should be (one screen at a time when the estimate is not enough) and look again after the next frame.
+  /// Not there yet (still loading, or the task has not arrived): wait for the next rebuild. Gives up after [kTaskFocusPatience].
+  void _tryFocus() {
+    final id = _pendingTask;
+    if (id == null) return;
+    if (DateTime.now().isAfter(_pendingUntil) || _steps > kTaskFocusMaxSteps) {
+      _pendingTask = null;
+      return;
+    }
+    if (!store.loaded || !_scroll.hasClients) return;
+    final index = _rowIndexFor(id);
+    if (index < 0) return;
+    final rowId = _rowId(_rows[index])!;
+    final ctx = _rowKeys[rowId]?.currentContext;
+    if (ctx != null) {
+      _pendingTask = null;
+      Scrollable.ensureVisible(ctx, alignment: kTaskFocusAlignment, duration: kTaskFocusScroll, curve: Curves.easeOut);
+      final legs = _legsOf(_rows[index]);
+      _highlight(rowId, (legs.where((t) => t.id == id).firstOrNull ?? legs.firstWhere((t) => t.orderId == id)).id);
+      return;
+    }
+    final pos = _scroll.position;
+    final estimate = (pos.maxScrollExtent + pos.viewportDimension) * index / _rows.length;
+    var target = estimate.clamp(0.0, pos.maxScrollExtent);
+    // The estimate did not build the row: step a screen towards it instead of staying put.
+    if ((target - pos.pixels).abs() < 1 || _steps >= 3) {
+      target = (pos.pixels + (estimate >= pos.pixels ? 1 : -1) * pos.viewportDimension * 0.9).clamp(0.0, pos.maxScrollExtent);
+    }
+    _steps++;
+    if (target != pos.pixels) _scroll.jumpTo(target);
+    _queueTry();
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _highlight(String rowId, String taskId) {
+    _hlTimer?.cancel();
+    setState(() {
+      _hlRow = rowId;
+      _hlTask = taskId;
+      _hlOn = true;
+    });
+    _hlTimer = Timer(kTaskFocusHold, () {
+      if (!mounted) return;
+      setState(() => _hlOn = false);
+      _hlTimer = Timer(kTaskFocusFade, () {
+        if (mounted) setState(() => _hlRow = _hlTask = null);
+      });
+    });
+  }
+
+  /// A row's card with its scroll key and, while it is the one a notification opened, a primary outline that fades out.
+  Widget _framed(String rowId, Widget card) {
+    final key = _rowKeys.putIfAbsent(rowId, GlobalKey.new);
+    final lit = _hlRow == rowId;
+    final frame = AnimatedContainer(
+      duration: kTaskFocusFade,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: lit && _hlOn ? AppColors.primary : Colors.transparent, width: kTaskFocusOutline),
+      ),
+      child: card,
+    );
+    return KeyedSubtree(key: key, child: lit ? KeyedSubtree(key: ValueKey('task-focus-$_hlTask'), child: frame) : frame);
   }
 
   /// Runs an action; a completed one says so, a failed one says why (both in a snackbar).
@@ -360,6 +496,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
           ] else
             ...stops,
         ];
+        _rows = rowsOut;
+        _rowKeys.removeWhere((k, _) => !rowsOut.any((r) => _rowId(r) == k));
+        if (_pendingTask != null) _queueTry();
         final top = MediaQuery.of(context).padding.top;
         return Column(children: [
           Container(
@@ -388,15 +527,16 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
                   : total == 0
                       ? ListView(children: [const SizedBox(height: 90), _empty(s, noMatch: filtering)])
                       : ListView.separated(
+                          controller: _scroll,
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
                           itemCount: rowsOut.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 12),
                           itemBuilder: (_, i) {
                             final row = rowsOut[i];
                             if (row is String) return _groupHeader(row);
-                            if (row is TransferRun) return _runCard(s, row, alone: total == 1);
-                            if (row is RoundStop) return _taskCard(s, row.stop, alone: total == 1);
-                            return _taskCard(s, row as LegStop, alone: total == 1);
+                            if (row is TransferRun) return _framed(_rowId(row)!, _runCard(s, row, alone: total == 1));
+                            if (row is RoundStop) return _framed(row.id, _taskCard(s, row.stop, alone: total == 1));
+                            return _framed((row as LegStop).id, _taskCard(s, row, alone: total == 1));
                           },
                         ),
             ),
