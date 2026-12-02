@@ -123,7 +123,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-                  child: rows.isEmpty
+                  child: rows.isEmpty && !store.loaded
+                      // The first read is still on its way: a spinner (as on Deliveries), not "no notifications yet".
+                      ? const Padding(
+                          key: ValueKey('notifications-loading'),
+                          padding: EdgeInsets.only(top: 48),
+                          child: Center(child: CircularProgressIndicator()))
+                      : rows.isEmpty
                       ? _empty(s, store)
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

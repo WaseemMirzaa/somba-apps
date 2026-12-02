@@ -194,9 +194,36 @@ void main() {
     testWidgets('empty state', (t) async {
       await show(t, const Scaffold(body: NotificationsScreen()));
       expect(find.byKey(const ValueKey('notifications-empty')), findsOneWidget);
+      expect(find.text('No notifications yet'), findsOneWidget);
       expect(find.text('New tasks, payouts and support replies appear here.'), findsOneWidget);
       expect(find.text('All caught up'), findsOneWidget);
       expect(find.byKey(const ValueKey('notifications-mark-all')), findsNothing);
+    });
+
+    testWidgets('before the first read it shows a spinner, not "no notifications yet"', (t) async {
+      RiderStore.instance.loaded = false;
+      addTearDown(() => RiderStore.instance.loaded = true);
+      await show(t, const Scaffold(body: NotificationsScreen()));
+      expect(find.byKey(const ValueKey('notifications-loading')), findsOneWidget);
+      expect(find.byKey(const ValueKey('notifications-empty')), findsNothing);
+      await t.runAsync(() => RiderStore.instance.refresh()); // the first read lands (an empty list)
+      await t.pump();
+      expect(find.byKey(const ValueKey('notifications-loading')), findsNothing);
+      expect(find.byKey(const ValueKey('notifications-empty')), findsOneWidget);
+    });
+
+    testWidgets('a failed list read during the full refresh offers a retry, and the queue still loads', (t) async {
+      final store = RiderStore.instance;
+      final base = store.transport!;
+      store.transport = (event, body) async {
+        if (event == 'notifications:list') throw Exception('rate limited');
+        return base(event, body);
+      };
+      await store.refresh();
+      expect(store.notificationsError, isTrue);
+      expect(store.loaded, isTrue);
+      await show(t, const Scaffold(body: NotificationsScreen()));
+      expect(find.byKey(const ValueKey('notifications-retry')), findsOneWidget);
     });
 
     testWidgets('empty after a failed read offers a retry', (t) async {

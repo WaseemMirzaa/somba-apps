@@ -604,9 +604,17 @@ class RiderStore extends ChangeNotifier {
       stats = WorkStatsDto.fromJson(_map(await request('rider:workStats')));
       unawaited(_readRuns());
       if (full) {
-        notifications
-          ..clear()
-          ..addAll(((await request('notifications:list')) as List).map((e) => NotificationDto.fromJson(_map(e))));
+        // Its own try: a failed list read must not hide the queue, and the tab then offers a retry instead of "nothing yet".
+        try {
+          final list = ((await request('notifications:list')) as List).map((e) => NotificationDto.fromJson(_map(e))).toList();
+          notifications
+            ..clear()
+            ..addAll(list);
+          notificationsError = false;
+        } catch (e) {
+          if (kDebugMode) debugPrint('notifications read failed: $e');
+          notificationsError = true;
+        }
         await _readSettings();
         await _readAssignment();
         unawaited(SupportStore.instance.load()); // the unread badge
