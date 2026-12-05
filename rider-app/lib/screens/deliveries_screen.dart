@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../l10n/notification_text.dart' show translateReason;
 import '../l10n/parcel_strings.dart';
 import '../l10n/round_strings.dart';
+import '../l10n/shift_strings.dart';
 import '../l10n/strings.dart';
 import '../services/history_filter.dart';
 import '../services/location_reporter.dart';
@@ -16,6 +17,8 @@ import '../services/parcels.dart';
 import '../services/auth_service.dart' show ApiException;
 import '../services/rider_store.dart';
 import '../services/round.dart';
+import '../services/shift_models.dart';
+import '../services/shift_store.dart';
 import '../services/route_line.dart' show LatLngPair;
 import '../theme/app_theme.dart';
 import '../services/delivery_proof.dart';
@@ -24,6 +27,7 @@ import 'delivery_proof_sheet.dart';
 import 'location_access_screen.dart';
 import 'parcel_checklist.dart';
 import 'parcel_scan_screen.dart';
+import 'shift_screen.dart';
 import 'task_route_screen.dart';
 
 /// Ids of the failure reasons a rider can pick (texts: `fail_<id>`).
@@ -518,6 +522,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
             ]),
           ),
           if (_tab == 1 && store.loaded && allDone > 0) _historyBar(s),
+          if (_tab == 0) _offShiftNotice(s),
           if (_tab == 0 && store.loaded && stops.isNotEmpty) SizedBox(width: double.infinity, child: _roundBar(s)),
           Expanded(
             child: RefreshIndicator(
@@ -628,18 +633,63 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> with WidgetsBinding
     ));
   }
 
+  /// Connected: the rider's shift (what the warehouse sees). Not connected: the connection, since the shift can't be trusted then.
   Widget _status(Strings s) {
-    final (c, l) = switch (store.status) {
-      ConnStatus.connected => (const Color(0xFF34D399), s.connOnline),
-      ConnStatus.connecting => (const Color(0xFFFBBF24), s.connConnecting),
-      ConnStatus.error => (const Color(0xFFF87171), s.connError),
-      ConnStatus.disconnected => (Colors.white54, s.connOffline),
-    };
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(Icons.circle, size: 10, color: c),
-      const SizedBox(width: 5),
-      Text(l, key: const ValueKey('conn-status'), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
-    ]);
+    const style = TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600);
+    Widget row(Color c, String l, [String? shiftKey]) => Row(key: shiftKey == null ? null : ValueKey('shift-status-$shiftKey'), mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.circle, size: 10, color: c),
+          const SizedBox(width: 5),
+          Text(l, key: const ValueKey('conn-status'), style: style),
+        ]);
+    switch (store.status) {
+      case ConnStatus.connecting:
+        return row(const Color(0xFFFBBF24), s.connConnecting);
+      case ConnStatus.error:
+        return row(const Color(0xFFF87171), s.connError);
+      case ConnStatus.disconnected:
+        return row(Colors.white54, s.connOffline);
+      case ConnStatus.connected:
+        return ListenableBuilder(
+          listenable: ShiftStore.instance,
+          builder: (_, __) => switch (ShiftStore.instance.summary?.status) {
+            ShiftStatus.on => row(const Color(0xFF34D399), s.shiftStatusOn, 'on'),
+            ShiftStatus.onBreak => row(const Color(0xFFFBBF24), s.shiftStatusBreak, 'break'),
+            ShiftStatus.off => row(Colors.white54, s.shiftStatusOff, 'off'),
+            null => row(const Color(0xFF34D399), s.connOnline),
+          },
+        );
+    }
+  }
+
+  /// Connected and off shift: the warehouse can't see this rider. Outlined, label-only button: it opens Shift & attendance (which
+  /// explains background location) instead of clocking in silently.
+  Widget _offShiftNotice(Strings s) {
+    return ListenableBuilder(
+      listenable: ShiftStore.instance,
+      builder: (context, _) {
+        if (store.status != ConnStatus.connected || ShiftStore.instance.summary?.status != ShiftStatus.off) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: SurfaceCard(
+            key: const ValueKey('off-shift-notice'),
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.schedule_rounded, size: 20, color: AppColors.muted),
+                const SizedBox(width: 10),
+                Expanded(child: Text(s.shiftOffNotice, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.4))),
+              ]),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                key: const ValueKey('off-shift-start'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(settings: const RouteSettings(name: kShiftRoute), builder: (_) => const ShiftScreen())),
+                child: ButtonLabel(s.shiftStart),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
   }
 
   Widget _seg(String label, int i, int count) {
