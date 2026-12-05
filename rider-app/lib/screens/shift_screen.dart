@@ -48,7 +48,10 @@ class _ShiftScreenState extends State<ShiftScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_store.load());
+    // After the first frame: load() notifies at once, and listeners elsewhere in the tree (the Deliveries header) can't rebuild mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_store.load());
+    });
     // Hours of an open shift grow with the clock: only the screen redraws, nothing is asked of the server.
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});

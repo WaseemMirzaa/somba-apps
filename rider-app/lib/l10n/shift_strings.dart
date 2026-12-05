@@ -13,6 +13,7 @@ extension ShiftStrings on Strings {
   String shiftLastEnded(Object? when) => t('shift_last_ended', {'when': when});
   String shiftWorked(Object? time) => t('shift_worked', {'time': time});
   String shiftBreaks(Object? time) => t('shift_breaks', {'time': time});
+  String get shiftOffNotice => t('shift_off_notice');
   String get shiftStart => t('shift_start');
   String get shiftEnd => t('shift_end');
   String get shiftBreakStart => t('shift_break_start');

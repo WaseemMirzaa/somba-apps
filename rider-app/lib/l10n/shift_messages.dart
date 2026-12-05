@@ -13,6 +13,7 @@ const Map<String, (String, String)> kShiftMessages = {
   'shift_last_ended': ('Last shift ended {when}', 'Dernier service terminé {when}'),
   'shift_worked': ('Worked {time}', 'Travaillé : {time}'),
   'shift_breaks': ('Breaks: {time}', 'Pauses : {time}'),
+  'shift_off_notice': ("You're off shift. The warehouse can't see you or send you work until you start your shift.", 'Vous êtes hors service. L’entrepôt ne vous voit pas et ne peut pas vous confier de travail tant que vous n’avez pas commencé votre service.'),
   'shift_start': ('Start shift', 'Commencer le service'),
   'shift_end': ('End shift', 'Terminer le service'),
   'shift_break_start': ('Take a break', 'Prendre une pause'),
